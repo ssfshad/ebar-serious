@@ -1,6 +1,6 @@
 name: Build APK
 on: { push: { branches: [main] }, workflow_dispatch: {} }
-permissions: { contents: read }
+permissions: { contents: write } # needed to add the APK to Releases
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -14,5 +14,12 @@ jobs:
         with: { gradle-version: 8.9 }
       - run: gradle assembleDebug --no-daemon
       - run: cp app/build/outputs/apk/debug/app-debug.apk Ebar-Serious-test.apk
-      - uses: actions/upload-artifact@v4
-        with: { name: Ebar-Serious-test, path: Ebar-Serious-test.apk, if-no-files-found: error }
+      - name: Check the APK
+        run: |
+          T=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $T/aapt2 dump badging Ebar-Serious-test.apk | grep "package: name='bd.ami.ebarserious'"
+          $T/apksigner verify Ebar-Serious-test.apk
+          $T/aapt2 dump xmltree --file AndroidManifest.xml Ebar-Serious-test.apk | grep -q bd.ami.ebarserious.Push
+      - name: Put the APK on the Releases page
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create test-${{ github.run_number }} Ebar-Serious-test.apk --prerelease --title "Test ${{ github.run_number }}" --notes "Test build. Tap the .apk file to download."
