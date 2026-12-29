@@ -13,8 +13,8 @@ with sp() as p:
     def enter(g,n,w,c=''):
         g.fill('#a-n',n);g.fill('#a-p',w);g.fill('#a-c',c);g.click('form .btn')
     see=lambda g,t,s='#app':g.wait_for_function('([s,t])=>document.querySelector(s).innerText.includes(t)',arg=[s,t],timeout=15000)
-    x=phone();enter(x,'শিহান','secret1');see(x,'গ্রুপ তৈরি হয়েছে','#sheet');code=x.inner_text('.sh div');print('code',code);assert len(code)==8;x.click('.sh .btn');see(x,'শিহান (তুমি)')
-    y=phone();enter(y,'রাফি','secret2');see(y,'এই নামে কেউ নেই');enter(y,'রাফি','secret2','zzzzzzzz');see(y,'গ্রুপ কোড ঠিক নেই');enter(y,'রাফি','secret2',code.upper());see(y,'রাফি (তুমি)');see(y,'শিহান');see(x,'রাফি');print('joined')
+    x=phone();enter(x,'শিহান','secret1');see(x,'গ্রুপ তৈরি হয়েছে','#sheet');code=x.inner_text('.sh div');print('code',code);assert len(code)==8;x.click('.sh .btn');x.click('[data-a=setupdone]');see(x,'শিহান (তুমি)')
+    y=phone();enter(y,'রাফি','secret2');see(y,'এই নামে কেউ নেই');enter(y,'রাফি','secret2','zzzzzzzz');see(y,'গ্রুপ কোড ঠিক নেই');enter(y,'রাফি','secret2',code.upper());see(y,'রাফি (তুমি)');y.click('[data-a=setupdone]');see(y,'শিহান');see(x,'রাফি');print('joined')
     x.click('[data-v=tasks]');x.click('[data-a=newtask]');x.fill('#t-name','Listening');x.fill('#t-h','২');x.fill('#t-link','youtube.com/x');x.click('form .btn.p');see(x,'Listening')
     y.click('nav [data-v=tasks]');see(y,'Listening');y.click('[data-a=logtask]');y.fill('#l-h','১');y.fill('#l-key','ok');y.click('form .btn.p');see(y,'+২৪ XP','#sheet');y.click('.sh .btn')
     x.click('nav [data-v=board]');see(x,'১০০%');see(x,'রাফির থেকে ২ ঘণ্টা পিছিয়ে');print('progress shared')
