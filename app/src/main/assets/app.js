@@ -3,6 +3,7 @@ const COL = ['#66829c', '#b07f63', '#5f806b', '#bd9d52', '#9c7480', '#4f8a8b', '
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const { bn, num } = L, today = () => L.ds(new Date());
 // Shared things come from DB (Firebase). Only these three stay on this phone alone:
+const N = window.Native; // the Android side; missing in a normal browser
 const LOCAL = { prefs: { poke: 0, msg: 0, mention: 0, task: 0, notice: 0, due: 0, done: 1, log: 1, at: 19, days: [1] }, seenNotice: 0, seenChat: {} };
 let S = { ready: false, in: false, me: null, people: [], goal: { name: '', end: '' }, weekly: { on: false, h: 15 }, drive: '', code: '', tasks: [], logs: [], starts: [], notices: [], chats: [], ...LOCAL };
 try { const o = JSON.parse(localStorage.getItem(KEY)); Object.assign(S, o, { prefs: { ...LOCAL.prefs, ...o.prefs } }); } catch { }
@@ -150,14 +151,15 @@ function phone() { // what on this phone can block notifications
   ${s.token === undefined ? '' : `<h2 class="big" style="margin:20px 0 4px">ইন্টারনেট থেকে নোটিফিকেশন</h2>${s.token ? `<p class="g">এই ফোনের কোড তৈরি আছে।</p><button class="btn w" data-a="copy" style="margin-top:10px">ফোনের কোড কপি করো</button>` : `<p class="red">কোড এখনো তৈরি হয়নি। ইন্টারনেট চালু করে অ্যাপটা আবার খোলো।</p><p class="g s">${esc(s.pushError)}</p>`}`}
   <p class="g s" style="margin-top:10px">${esc(s.phone)}<br>ভার্সন ${esc(s.version)}</p></div>`;
 }
-V.settings = () => head('নোটিফিকেশন', '', 1) + `<main><p class="g" style="margin-bottom:14px">কোনটায় শব্দ হবে তুমি ঠিক করো। এটা শুধু তোমার ফোনের জন্য।</p>
+const phoneSettings = () => `<p class="g" style="margin-bottom:14px">কোনটায় শব্দ হবে তুমি ঠিক করো। এটা শুধু তোমার ফোনের জন্য।</p>
   ${PR.map(([k, t]) => `<div class="row" style="padding:10px 0;border-top:1px solid var(--line)"><span class="f1 b" style="font-size:17px;line-height:1.3">${t}</span><div class="seg t" role="group" aria-label="${t}">${['শব্দ', 'নীরব', 'বন্ধ'].map((n, i) => `<button data-a="pref" data-k="${k}" data-v="${i}" aria-pressed="${S.prefs[k] === i}">${n}</button>`).join('')}</div></div>`).join('')}
   <div class="item" style="padding:16px 0"><b class="big">ডেডলাইন কখন মনে করাবে?</b><p class="g">এটাও শুধু তোমার জন্য। ওই দিনের কোনো টাস্ক বাকি না থাকলে কিছু আসবে না।</p>
   <label for="rem-at" style="margin-top:10px">কয়টায়</label><select id="rem-at">${[...Array(24).keys()].map(h => `<option value="${h}" ${h === S.prefs.at ? 'selected' : ''}>${clock(new Date(2027, 0, 1, h))}</option>`).join('')}</select>
   <div class="chips" style="margin-top:10px" role="group" aria-label="কত দিন আগে">${['শেষ দিনেই', '১ দিন আগে', '২ দিন আগে'].map((t, i) => `<button data-a="remday" data-v="${i}" aria-pressed="${S.prefs.days.includes(i)}">${t}</button>`).join('')}</div>
   ${S.prefs.due === 2 ? '<p class="red b s" style="margin-top:8px">ওপরে এটা বন্ধ করা আছে, তাই আসবে না।</p>' : S.prefs.days.length ? '' : '<p class="red b s" style="margin-top:8px">কোনো দিন বাছা নেই, তাই আসবে না।</p>'}</div>
   <div class="item" style="padding:16px 0"><label for="test">পরীক্ষা করে দেখো</label><select id="test">${PR.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select><button class="btn w" data-a="test" style="margin-top:10px">৫ সেকেন্ড পরে পাঠাও</button><p class="g s" style="margin-top:6px">চেপে অ্যাপ থেকে বেরিয়ে যাও, তাহলে আসল নোটিফিকেশনের মতো দেখবে।</p></div>
-  ${phone()}
+  ${phone()}`;
+V.settings = () => head(N ? 'নোটিফিকেশন' : 'সেটিংস', '', 1) + `<main>${N ? phoneSettings() : '<p class="g" style="margin-bottom:14px">নোটিফিকেশন শুধু ফোনের অ্যাপে আসে। কোনটায় শব্দ হবে আর ডেডলাইন কখন মনে করাবে, সেগুলো ফোনে ঠিক করো।</p>'}
   <div class="item" style="padding:16px 0"><b class="big">বন্ধুকে যোগ করো</b><p class="g">এই গ্রুপ কোডটা শুধু নতুন কেউ যোগ দিলে লাগবে।</p><div style="font-size:30px;font-weight:700;letter-spacing:2px;margin:6px 0">${esc(S.code)}</div><button class="btn w" data-a="invite">কোডটা পাঠাও</button></div>
   <div class="item" style="padding:16px 0"><b class="big">গ্রুপের তথ্যের কপি</b><p class="g">মাসে একবার রেখে দাও। তোমার নিজের মেসেজও এতে থাকবে।</p><button class="btn w" data-a="backup" style="margin-top:10px">কপি সেভ করো</button></div>
   <div class="item"><button class="link" data-a="ask" data-k="out">লগ আউট</button></div></main>`;
@@ -195,8 +197,9 @@ SH.made = ({ code }) => `<h1 style="font-size:24px">গ্রুপ তৈরি
 SH.gain = ({ x, up, lv, name }) => `<div style="text-align:center;padding:12px 0"><div class="g big">${esc(name)}</div><div style="font-size:64px;line-height:1.1;font-weight:700">+${bn(x)} XP</div>${up ? `<div style="font-size:24px;font-weight:700;margin-top:6px">লেভেল ${bn(lv)}!</div>` : ''}</div><button class="btn p w" data-a="close" style="margin-top:14px">ঠিক আছে</button>`;
 SH.reset = ({ id }) => `<h1 style="font-size:24px">${esc(poss(P(id).name))} রিসেট লিংক তৈরি</h1><p style="margin:6px 0 18px">এটা একবার কাজ করবে, ১ ঘণ্টার মধ্যে। শুধু ${esc(P(id).name)}কেই পাঠাও।</p><div class="two"><button class="btn" data-a="close">বন্ধ করো</button><button class="btn p" data-a="share">পাঠাও</button></div>`;
 
+const share = t => N ? N.share(t) : navigator.clipboard.writeText(t).then(() => toast('কপি হয়েছে, এখন পেস্ট করে পাঠাও'), () => toast(t));
+function saveFile(name, t) { if (N) return N.save(name, t); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'application/json' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 let tt; function toast(t) { $('#toast').textContent = t; clearTimeout(tt); tt = setTimeout(() => $('#toast').textContent = '', 2600); }
-const N = window.Native; // the Android side; missing in a normal browser
 function notify(k, title, body, wait = 0) { const m = S.prefs[k]; if (m === 2) return false; if (N) N.notify(title, body, m === 0, wait); else setTimeout(() => toast(title + ': ' + body), wait); return true; }
 
 let lastKey = '';
@@ -230,8 +233,8 @@ const err = (id, m) => { $('#' + id + '-e').textContent = m; $('#' + id).focus()
 const A = {
   back: () => goBack(), close: () => { sheet = null; drawSheet(); }, tab: d => { if (d.v === 'log' && editing) draft.log = null; tab(d.v); }, go: d => go(d.v), person: d => go('person', { id: d.v }),
   panel: d => { sheet = { s: 'panel', id: d.v, p: d.p }; drawSheet(); }, goal: () => { sheet = { s: 'goal' }; drawSheet(); }, ask: d => { sheet = { s: 'ask', k: d.k, v: d.v }; drawSheet(); },
-  reset: d => { sheet = { s: 'ask', k: 'reset', v: d.v }; drawSheet(); }, share: d => N ? N.share(sheet.text) : navigator.clipboard?.writeText(sheet.text),
-  invite: () => { const t = `Ebar Serious! অ্যাপে আমাদের গ্রুপের কোড: ${S.code}`; N ? N.share(t) : toast(S.code); }, backup: () => { const { ready, in: _, prefs, seenChat, seenNotice, code, ...x } = S; const t = JSON.stringify({ saved: new Date().toISOString(), ...x }, null, 1); N ? N.save(`ebar-serious-${today()}.json`, t) : console.log(t.length); },
+  reset: d => { sheet = { s: 'ask', k: 'reset', v: d.v }; drawSheet(); }, share: () => share(sheet.text),
+  invite: () => { const t = `Ebar Serious! অ্যাপে আমাদের গ্রুপের কোড: ${S.code}`; share(t); }, backup: () => { const { ready, in: _, prefs, seenChat, seenNotice, code, ...x } = S; const t = JSON.stringify({ saved: new Date().toISOString(), ...x }, null, 1); saveFile(`ebar-serious-${today()}.json`, t); },
   resetform: () => { resetting = resetting === null ? '' : null; render(1); }, done: () => { showDone = !showDone; render(); }, newtask: () => { draft.task = null; go('newtask'); }, edittask: d => { draft.task = null; go('newtask', { id: d.v }); },
   mode: d => { logMode = d.v; render(); }, hours: d => { $('#l-h').value = draft.log.h = d.v === '.৫' ? '০.৫' : d.v; $('#l-h-e').textContent = ''; live(); },
   logtask: d => { editing = null; logMode = 'task'; draft.log = { task: d.v, h: '', key: '', stuck: '', done: !!d.d, date: today() }; tab('log'); },
@@ -315,6 +318,12 @@ window.launched = () => { // opened from a notification or a reset link
   if (d.reset && !S.in) { resetting = d.reset; render(1); } else if (d.reset) toast('আগে লগ আউট করো, তারপর লিংকে চাপো');
   if (S.in && d.go && V[d.go]) { if (d.go === 'chat' && d.room) room = d.room; tab(d.go); }
 };
+if (!N) { // in a browser: the Back button, the Esc key and reset links
+  const h = location.hash.slice(1); if (/^[0-9a-f]{32}\.[a-z0-9]{28}$/.test(h)) resetting = h;
+  history.replaceState(null, '', location.pathname); history.pushState(null, '');
+  addEventListener('popstate', () => goBack() ? history.pushState(null, '') : history.back());
+  addEventListener('keydown', e => { if (e.key === 'Escape' && sheet) A.close(); });
+}
 DB.start(p => {
   const was = S.in; for (const k in RULE) if (p[k]) p[k] = p[k].map(RULE[k]);
   Object.assign(S, p); if ('in' in p) { if (!p.in) { stack = [{ s: 'board' }]; sheet = null; } render(1); if (!was || !p.in) launched(); device(); } else refresh();

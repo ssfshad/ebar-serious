@@ -2,10 +2,14 @@ import sys,os
 from playwright.sync_api import sync_playwright as sp
 import http.server,threading,functools
 T=os.path.dirname(os.path.abspath(__file__));A=os.path.join(T,'../app/src/main/assets')
+CSP=[l.split(': ',1)[1].strip() for l in open(os.path.join(T,'../web/site/_headers')) if 'Security-Policy' in l][0].replace('connect-src ','connect-src http://127.0.0.1:9 ')
 class H(http.server.SimpleHTTPRequestHandler):
     def log_message(s,*a):pass
+    def end_headers(s):
+        s.send_header('Content-Security-Policy',CSP);super().end_headers()
     def translate_path(s,p):
-        p=p.split('?')[0].strip('/')
+        p=p.split('?')[0].strip('/') or 'index.html'
+        if os.path.exists(os.path.join(T,'../web/site',p)): return os.path.join(T,'../web/site',p)
         return os.path.join(T,'both.js') if p=='db.js' else os.path.join(A,p)
 open(T+'/both.js','w').write(open(A+'/logic.js').read().replace('const L =','var L0 =').split('if (typeof module')[0]+open(T+'/seed.js').read()+open(T+'/fakedb.js').read())
 srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),H);threading.Thread(target=srv.serve_forever,daemon=True).start()
@@ -35,11 +39,15 @@ with sp() as p:
     t('[data-v=notice]');g.fill('#notice','কেমন চলছে @রা');sh('mention');t('#sug button');assert g.input_value('#notice').endswith('@রাফি ');t('.comp .btn');g.wait_for_timeout(80);assert g.input_value('#notice')=='';sh('notice');ov('notice')
     t('[data-v=chat]');g.fill('#chat','আসছি');t('.comp .btn');g.wait_for_timeout(80);g.fill('#chat','আধা লেখা');g.evaluate("DB.incoming('chats',{id:'zz',room:'group',p:'t',at:Date.now(),text:'<b>নতুন</b>'})");g.wait_for_timeout(80);assert g.input_value('#chat')=='আধা লেখা' and '<b>নতুন</b>' in g.inner_text('#msgs') and g.evaluate("document.activeElement.id")=='chat';sh('chat');ov('chat')
     t('[data-v=board]');t('[data-a=goal]');g.check('#g-on');sh('goal');t('.sh .btn.p');g.wait_for_timeout(80);assert '/ ১৫' in g.inner_text('#app');sh('board2')
-    t('[data-v=settings]');sh('settings');ov('settings');t('[data-k=poke][data-v="2"]');t('[data-a=test]');assert 'বন্ধ' in g.inner_text('#toast')
-    assert 'ব্যাটারি সীমা' not in g.inner_text('#app') and 'abcd2345' in g.inner_text('#app')
+    t('[data-v=settings]');sh('settings');ov('settings');assert 'ব্যাটারি সীমা' not in g.inner_text('#app') and 'abcd2345' in g.inner_text('#app');assert g.locator('[data-a=pref]').count()==0 and 'শুধু ফোনের অ্যাপে' in g.inner_text('#app')
+    with g.expect_download() as dl: t('[data-a=backup]')
+    assert dl.value.suggested_filename.endswith('.json')
+    g.go_back();g.wait_for_timeout(80);assert 'রাফি' in g.inner_text('#app') and g.locator('.per').count()==5
+    t('[data-a=goal]');g.keyboard.press('Escape');assert g.locator('.sh').count()==0
+    g.set_viewport_size({'width':1280,'height':800});sh('desktop');k=c.new_page();k.goto(U+'#'+'c'*32+'.'+'r'*28);k.evaluate('sessionStorage.clear()');k.goto('about:blank');k.goto(U+'#'+'c'*32+'.'+'r'*28);k.wait_for_timeout(200);assert k.input_value('#a-r')=='c'*32+'.'+'r'*28 and '#' not in k.url;k.close()
     q=c.new_page();q.on('pageerror',lambda e:E.append(str(e)))
     q.add_init_script("window.C=[];window.Native={notify(...a){C.push(a)},allow(){},battery(){C.push('battery')},autostart(){C.push('auto')},settings(){},share(x){window.SHARED=x},launch(){return JSON.stringify(window.LAUNCH||{})},status(){return JSON.stringify({token:'TOK',phone:'Xiaomi X',version:'0.3-demo',notes:true,loud:4,free:false,limited:true,exact:true,due:Date.now()-60000,got:0})}}")
-    q.goto(U);q.wait_for_timeout(200);q.fill('#a-n','শিহান');q.fill('#a-p','secret1');q.click('button.p');q.wait_for_timeout(150);assert q.evaluate('DEV[0]')=='TOK';q.click('[data-v=settings]');q.locator('[data-v=battery]').scroll_into_view_if_needed();z=q.inner_text('#app');assert 'ফোন আটকে দিয়েছে' in z and 'Xiaomi X' in z
+    q.goto(U);q.wait_for_timeout(200);q.fill('#a-n','শিহান');q.fill('#a-p','secret1');q.click('button.p');q.wait_for_timeout(150);assert q.evaluate('DEV[0]')=='TOK';q.click('[data-v=settings]');q.click('[data-k=poke][data-v="2"]');q.click('[data-a=test]');assert 'বন্ধ' in q.inner_text('#toast');q.locator('[data-v=battery]').scroll_into_view_if_needed();z=q.inner_text('#app');assert 'ফোন আটকে দিয়েছে' in z and 'Xiaomi X' in z
     q.click('[data-v=battery]');q.click('[data-v=autostart]');q.select_option('#test','msg');q.click('[data-a=test]');assert q.evaluate('C.length')==3 and q.evaluate('C[2][3]')==5000,q.evaluate('C')
     q.locator('main').evaluate('e=>e.scrollTop=9999');q.wait_for_timeout(150);q.screenshot(path=O+'phone.png');q.evaluate('goBack()')
     q.click('[data-a=person][data-v=i]');q.locator('[data-a=reset]').click();q.wait_for_timeout(50);q.screenshot(path=O+'askreset.png');q.click('[data-a=del]');q.wait_for_timeout(80);q.click('[data-a=share]');assert 'ইমরানের' in q.evaluate('SHARED') and '/r#' in q.evaluate('SHARED') and 'c'*32 in q.evaluate('SHARED'),q.evaluate('SHARED')

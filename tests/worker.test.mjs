@@ -34,4 +34,5 @@ assert.deepEqual(await at(19), [['TA', 'কাল শেষ দিন', 'Part 2 
 assert.deepEqual(await at(8), []); const set = (k, o) => D[k].prefs = { ...prefs, ...o };
 set('devices/1', { at: 8, days: [0, 1] }); set('devices/2', { at: 0, days: [0] }); set('devices/3', { days: [] }); D['devices/4'] = { m: 'a', token: 'TA2', prefs: { ...prefs, at: 8, days: [0], due: 2 } };
 assert.deepEqual(await at(8), [['TA', 'আজ শেষ দিন', 'Map এখনো বাকি।'], ['TA', 'কাল শেষ দিন', 'Part 2 এখনো বাকি।']]); assert.deepEqual(await at(0), [['TB', 'আজ শেষ দিন', 'Map এখনো বাকি।']], 'midnight'); assert.deepEqual(await at(19), []);
+for (const [o, w] of [['https://ebar-serious-app.shad-dev26.workers.dev', true], ['https://evil.example', false]]) assert.equal((await W.fetch(new Request('https://w/send', { method: 'OPTIONS', headers: { Origin: o } }), env)).headers.get('Access-Control-Allow-Origin') === o, w);
 const h = await (await W.fetch(new Request('https://w/r'), env)).text(); assert(h.includes('{32}\\.[a-z0-9]{28}')); console.log('worker OK');

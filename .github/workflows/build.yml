@@ -27,6 +27,7 @@ jobs:
         with: { gradle-version: 8.9 }
       - run: gradle assembleDebug --no-daemon
       - run: cp app/build/outputs/apk/debug/app-debug.apk Ebar-Serious-test.apk
+      - run: npm run site && cd out/site && zip -qr ../../Ebar-Serious-web.zip .
       - name: Check the APK
         run: |
           T=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
@@ -35,4 +36,4 @@ jobs:
           unzip -l Ebar-Serious-test.apk | grep assets/db.js
       - name: Put the APK on the Releases page
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create test-${{ github.run_number }} Ebar-Serious-test.apk --prerelease --title "Test ${{ github.run_number }}" --notes "Test build. Tap the .apk file to download."
+        run: gh release create test-${{ github.run_number }} Ebar-Serious-test.apk Ebar-Serious-web.zip --prerelease --title "Test ${{ github.run_number }}" --notes "Test build. Tap the .apk file to download."

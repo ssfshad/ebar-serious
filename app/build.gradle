@@ -9,8 +9,8 @@ android {
         applicationId 'bd.ami.ebarserious'
         minSdk 24
         targetSdk 34
-        versionCode 7
-        versionName '0.7-test'
+        versionCode 8
+        versionName '0.8-test'
     }
     signingConfigs {
         // Test key only. The version for friends gets its own key, kept in GitHub secrets.

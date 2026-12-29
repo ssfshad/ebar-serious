@@ -9,3 +9,4 @@ tests/both.js
 app/src/main/assets/db.js
 .firebase/
 *.log
+out/
