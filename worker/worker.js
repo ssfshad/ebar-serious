@@ -1,0 +1,98 @@
+// Sends phone notifications for Ebar Serious!. Runs on Cloudflare's free plan.
+// Needs one secret, SERVICE_ACCOUNT: the JSON key file from Firebase. Never put that key in this repo.
+const PROJECT = 'ebar-serious', DB = `projects/${PROJECT}/databases/(default)/documents`, API = 'https://firestore.googleapis.com/v1/';
+const b64 = x => btoa(typeof x === 'string' ? x : String.fromCharCode(...new Uint8Array(x))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const txt = s => new TextEncoder().encode(s);
+const RSA = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' };
+
+// ---- Who is calling? Checks the login that Firebase gave the app.
+let keys, keysAt = 0;
+async function caller(req) {
+  const t = (req.headers.get('Authorization') || '').replace(/^Bearer /, ''), [h, p, s] = t.split('.'); if (!s) return null;
+  const head = JSON.parse(new TextDecoder().decode(unb(h))), c = JSON.parse(new TextDecoder().decode(unb(p))), now = Date.now() / 1000;
+  if (!keys || Date.now() - keysAt > 36e5) { keys = (await (await fetch('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com')).json()).keys; keysAt = Date.now(); }
+  const k = keys.find(x => x.kid === head.kid);
+  if (!k || head.alg !== 'RS256' || c.aud !== PROJECT || c.iss !== 'https://securetoken.google.com/' + PROJECT || !(c.exp > now) || !c.sub) return null;
+  const key = await crypto.subtle.importKey('jwk', k, RSA, false, ['verify']);
+  if (!await crypto.subtle.verify(RSA.name, key, unb(s), txt(h + '.' + p))) return null;
+  return { uid: c.sub, m: String(c.email || '').split('.')[0] };
+}
+
+// ---- Our own access to Firestore and to the notification service.
+let access, accessEnd = 0;
+async function token(env) {
+  if (access && Date.now() < accessEnd) return access;
+  const a = JSON.parse(env.SERVICE_ACCOUNT), now = Math.floor(Date.now() / 1000);
+  const body = b64(JSON.stringify({ alg: 'RS256', typ: 'JWT' })) + '.' + b64(JSON.stringify({ iss: a.client_email, scope: 'https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/firebase.messaging', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 }));
+  const key = await crypto.subtle.importKey('pkcs8', unb(a.private_key.replace(/-----[^-]+-----|\s/g, '')), RSA, false, ['sign']);
+  const jwt = body + '.' + b64(await crypto.subtle.sign(RSA.name, key, txt(body)));
+  const r = await (await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=' + jwt })).json();
+  if (!r.access_token) throw new Error('no access: ' + r.error);
+  access = r.access_token; accessEnd = Date.now() + 3e6; return access;
+}
+const val = v => { const [k, x] = Object.entries(v)[0]; return k === 'integerValue' || k === 'doubleValue' ? +x : k === 'timestampValue' ? Date.parse(x) : k === 'mapValue' ? obj(x) : k === 'nullValue' ? null : k === 'arrayValue' ? (x.values || []).map(val) : x; };
+const obj = d => Object.fromEntries(Object.entries(d.fields || {}).map(([k, v]) => [k, val(v)]));
+const row = d => ({ ...obj(d), id: d.name.split('/').pop(), _: d.name });
+const call = async (env, url, o = {}) => fetch(url, { ...o, headers: { Authorization: 'Bearer ' + await token(env), 'Content-Type': 'application/json' } });
+async function get(env, path) { const r = await call(env, API + DB + '/' + path); return r.ok ? row(await r.json()) : null; }
+async function all(env, from, field, value) { // whole small list, or only rows where field == value
+  const q = { from: [{ collectionId: from }], limit: 1000 }; if (field) q.where = { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: value } } };
+  const r = await call(env, API + DB + ':runQuery', { method: 'POST', body: JSON.stringify({ structuredQuery: q }) }); if (!r.ok) throw new Error('query ' + r.status);
+  return (await r.json()).filter(x => x.document).map(x => row(x.document)).filter(x => !x.x);
+}
+
+// kind = which of the 8 sound settings applies. Each phone chose 0 sound, 1 silent, 2 off.
+async function deliver(env, list) { // list: [{to, kind, title, body, data}]
+  const phones = await all(env, 'devices'), jobs = [];
+  for (const n of list) for (const d of phones.filter(d => d.m === n.to)) {
+    const how = d.prefs?.[n.kind] ?? 0; if (how === 2) continue;
+    jobs.push(call(env, `https://fcm.googleapis.com/v1/projects/${PROJECT}/messages:send`, { method: 'POST', body: JSON.stringify({ message: { token: d.token, notification: { title: n.title, body: n.body.slice(0, 300) }, data: n.data, android: { priority: 'HIGH', ttl: '86400s', notification: { channel_id: how === 1 ? 'quiet' : 'loud' } } } }) })
+      .then(r => { if (r.status === 404) return call(env, API + d._, { method: 'DELETE' }); if (!r.ok) console.log('send failed', r.status); })); // 404: the app was removed from that phone
+  }
+  await Promise.all(jobs); return jobs.length;
+}
+const bn = x => String(x).replace(/\d/g, c => '০১২৩৪৫৬৭৮৯'[c]);
+const dur = m => [m >= 60 && bn(Math.floor(m / 60)) + ' ঘণ্টা', (m % 60 || m < 60) && bn(m % 60) + ' মিনিট'].filter(Boolean).join(' ');
+const okId = s => typeof s === 'string' && /^[A-Za-z0-9_]{1,80}$/.test(s);
+
+// The app only says "I just saved X". The words come from the database, so nobody can fake a message.
+async function notesFor(env, me, q) {
+  const people = await all(env, 'members'), name = id => people.find(p => p.id === id)?.name || '', others = people.map(p => p.id).filter(id => id !== me);
+  const fresh = d => d && !d.x && (d.p ?? d.by) === me && Date.now() - d.u < 6e5;
+  if (!okId(q.id)) return [];
+  if (q.t === 'msg') {
+    if (!okId(q.room)) return []; const inside = q.room === 'group' ? others : q.room.split('_').includes(me) ? q.room.split('_').filter(x => x !== me && others.includes(x)) : [];
+    const d = await get(env, `rooms/${q.room}/msgs/${q.id}`); if (!fresh(d)) return [];
+    const data = { go: 'chat', room: q.room === 'group' ? 'group' : me };
+    return inside.map(to => d.poke ? { to, kind: 'poke', title: `${name(me)} তোমাকে খোঁচা দিয়েছে`, body: d.text, data } : { to, kind: 'msg', title: name(me) + (q.room === 'group' ? ' (গ্রুপ)' : ''), body: d.text, data });
+  }
+  const list = { task: 'tasks', log: 'logs', notice: 'notices' }[q.t]; if (!list) return [];
+  const d = await get(env, `${list}/${q.id}`); if (!fresh(d)) return [];
+  if (q.t === 'task') return others.map(to => ({ to, kind: 'task', title: `${name(me)} নতুন টাস্ক দিয়েছে`, body: `${d.name}, ${bn(d.h)} ঘণ্টা`, data: { go: 'tasks' } }));
+  if (q.t === 'notice') { const text = d.sys ? `${name(d.who)}-এর জন্য পাসওয়ার্ড রিসেট করার লিংক বানিয়েছে` : d.text; return others.map(to => { const hit = d.sys ? d.who === to : text.includes('@সবাই') || text.includes('@' + name(to)); return { to, kind: hit ? 'mention' : 'notice', title: hit && !d.sys ? `${name(me)} তোমাকে মেনশন করেছে` : `${name(me)} নোটিশ দিয়েছে`, body: text, data: { go: 'notice' } }; }); }
+  const task = d.task && okId(d.task) ? await get(env, 'tasks/' + d.task) : null, lv = Number.isInteger(q.lv) && q.lv > 1 && q.lv < 1000 ? ` লেভেল ${bn(q.lv)}!` : '';
+  return others.map(to => ({ to, kind: d.done ? 'done' : 'log', title: d.done ? `${name(me)} টাস্ক শেষ করেছে` : `${name(me)} পড়েছে`, body: `${task ? task.name : 'অতিরিক্ত অনুশীলন'}, ${dur(d.min)}.${lv}`.replace('.', d.done || lv ? '।' : ''), data: { go: 'board' } }));
+}
+
+const RESET = `<!doctype html><html lang="bn"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Ebar Serious!</title><style>body{margin:0;padding:56px 20px;font:18px/1.5 sans-serif;color:#1b1d20;background:#fff;max-width:480px}h1{font-size:32px;margin:0}a{display:block;margin:24px 0;padding:14px;border-radius:8px;background:#1b1d20;color:#fff;text-align:center;text-decoration:none;font-weight:600}code{word-break:break-all;font-size:15px}</style><h1>Ebar Serious!</h1><p>নতুন পাসওয়ার্ড দিতে অ্যাপটা খোলো।</p><a id="a">অ্যাপে খোলো</a><p>না খুললে অ্যাপে "পাসওয়ার্ড ভুলে গেছ?" চেপে এই কোডটা দাও:</p><code id="c"></code><script>const c=location.hash.slice(1);if(/^[0-9a-f]{32}\\.[a-z0-9]{28}$/.test(c)){document.getElementById('a').href='intent://r/'+c+'#Intent;scheme=ebar;package=bd.ami.ebarserious;end';document.getElementById('c').textContent=c}else document.body.textContent='লিংকটা ঠিক নেই।'</script></html>`;
+
+export default {
+  async fetch(req, env) {
+    const cors = { 'Access-Control-Allow-Origin': 'https://appassets.androidplatform.net', 'Access-Control-Allow-Headers': 'Authorization, Content-Type' }, { pathname } = new URL(req.url);
+    if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
+    if (pathname === '/r') return new Response(RESET, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+    if (pathname !== '/send' || req.method !== 'POST') return new Response('Ebar Serious!', { status: pathname === '/' ? 200 : 404 });
+    try {
+      const who = await caller(req).catch(() => null); if (!who || !okId(who.m)) return new Response('login', { status: 401, headers: cors });
+      const m = await get(env, 'members/' + who.m); if (!m || m.uid !== who.uid) return new Response('member', { status: 403, headers: cors });
+      const sent = await deliver(env, await notesFor(env, who.m, await req.json()));
+      return Response.json({ sent }, { headers: cors });
+    } catch (e) { console.log(e.message); return new Response('error', { status: 500, headers: cors }); }
+  },
+  async scheduled(_, env) { // every evening: tasks due tomorrow, Bangladesh time
+    const day = new Date(Date.now() + 6 * 36e5 + 864e5).toISOString().slice(0, 10), people = await all(env, 'members'), notes = [];
+    for (const t of await all(env, 'tasks', 'due', day)) { const done = new Set((await all(env, 'logs', 'task', t.id)).filter(l => l.done).map(l => l.p)); for (const p of people) if (!done.has(p.id)) notes.push({ to: p.id, kind: 'due', title: 'কাল শেষ দিন', body: `${t.name} এখনো বাকি।`, data: { go: 'tasks' } }); }
+    if (notes.length) await deliver(env, notes);
+  }
+};

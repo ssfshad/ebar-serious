@@ -1,0 +1,75 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    // Logins look like <member>.<version>@ebar-serious.firebaseapp.com
+    function signed() { return request.auth != null && request.auth.token.email is string; }
+    function me() { return request.auth.token.email.split('[.]')[0]; }
+    function ver() { return request.auth.token.email.split('[.@]')[1]; }
+    function path(c, id) { return /databases/$(db)/documents/$(c)/$(id); }
+    // Anyone can make a login, but it opens nothing until its member entry points to it.
+    function member() { return signed() && get(path('members', me())).data.uid == request.auth.uid; }
+    function minenow() { return getAfter(path('members', me())).data.uid == request.auth.uid; }
+    function d() { return request.resource.data; }
+    function stamped() { return d().u == request.time; }
+    function okId(id) { return id.matches('^[A-Za-z0-9_]{1,80}$'); }
+    function text(f, n) { return f is string && f.size() <= n; }
+    function owns(f) { return d()[f] == me() && (resource == null || resource.data[f] == me()); }
+
+    match /names/{h} {
+      allow get: if true;
+      allow create, update: if signed() && me() == h && d().keys().hasOnly(['v']) && d().v == ver() && minenow();
+    }
+    match /config/group {
+      allow get: if signed() && (resource == null || member());
+      allow create: if signed() && d().code is string && d().code.size() == 8 && minenow();
+      allow update: if member() && d().code == resource.data.code && text(d().goal, 30) && text(d().end, 10) && text(d().drive, 500);
+    }
+    match /members/{h} {
+      allow read: if member();
+      allow create: if signed() && me() == h && d().uid == request.auth.uid && stamped()
+        && d().keys().hasOnly(['name', 'uid', 'code', 'at', 'u']) && text(d().name, 20) && d().name.size() > 0 && d().at is number
+        && d().code == getAfter(path('config', 'group')).data.code;
+      // Password reset: a new login takes over the same member, once, within an hour.
+      allow update: if signed() && me() == h && d().uid == request.auth.uid && stamped()
+        && d().diff(resource.data).affectedKeys().hasOnly(['uid', 'rid', 'u'])
+        && get(path('resets', d().rid)).data.m == h
+        && request.time < get(path('resets', d().rid)).data.at + duration.value(1, 'h')
+        && !existsAfter(path('resets', d().rid));
+    }
+    match /resets/{r} {
+      // Nobody can read these, and each one must come with a public notice.
+      allow create: if member() && r.size() >= 28 && d().keys().hasOnly(['m', 'n', 'at']) && d().at == request.time && exists(path('members', d().m))
+        && getAfter(path('notices', d().n)).data.sys == 'reset' && getAfter(path('notices', d().n)).data.p == me()
+        && getAfter(path('notices', d().n)).data.who == d().m && !exists(path('notices', d().n));
+      allow delete: if signed() && me() == resource.data.m;
+    }
+    match /tasks/{id} {
+      allow read: if member();
+      allow create, update: if okId(id) && stamped() && owns('by') && member()
+        && text(d().name, 80) && text(d().link, 1000) && text(d().note, 300) && d().h is number && d().h > 0 && d().h <= 100;
+    }
+    match /logs/{id} {
+      allow read: if member();
+      allow create, update: if okId(id) && stamped() && owns('p') && member()
+        && d().min is int && d().min > 0 && d().min <= 960 && d().date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && d().done is bool && text(d().key, 600) && text(d().stuck, 200);
+    }
+    match /starts/{id} {
+      allow read: if member();
+      allow create, update: if okId(id) && stamped() && owns('p') && member();
+    }
+    match /notices/{id} {
+      allow read: if member();
+      allow create: if okId(id) && stamped() && owns('p') && member() && text(d().text, 1000);
+      allow update: if stamped() && owns('p') && member() && !('sys' in resource.data) && !('sys' in d()) && text(d().text, 1000);
+    }
+    match /rooms/{room}/msgs/{id} {
+      function inside() { return room == 'group' || me() in room.split('_'); }
+      allow read: if member() && inside();
+      allow create: if okId(id) && stamped() && owns('p') && member() && inside() && text(d().text, 1000) && d().text.size() > 0;
+    }
+    match /devices/{id} {
+      allow create, update: if member() && d().m == me() && text(d().token, 400);
+      allow delete: if member() && resource.data.m == me();
+    }
+  }
+}

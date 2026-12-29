@@ -1,14 +1,26 @@
-const $ = s => document.querySelector(s), KEY = 'ebar-serious-demo-1';
+const $ = s => document.querySelector(s), KEY = 'ebar-local';
 const COL = ['#66829c', '#b07f63', '#5f806b', '#bd9d52', '#9c7480', '#4f8a8b', '#8a7fa3', '#7d7a6c', '#a86f8d', '#6d8f4e'];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-const { bn, num } = L, today = () => L.ds(new Date()), uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-let S; try { S = JSON.parse(localStorage.getItem(KEY)); } catch { } if (!S || S.v !== 1) S = seed();
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { toast('ফোনে জায়গা নেই, সেভ হয়নি'); } };
+const { bn, num } = L, today = () => L.ds(new Date());
+// Shared things come from DB (Firebase). Only these three stay on this phone alone:
+const LOCAL = { prefs: { poke: 0, msg: 0, mention: 0, task: 0, notice: 0, due: 0, done: 1, log: 1 }, seenNotice: 0, seenChat: {} };
+let S = { ready: false, in: false, me: null, people: [], goal: { name: '', end: '' }, weekly: { on: false, h: 15 }, drive: '', code: '', tasks: [], logs: [], starts: [], notices: [], chats: [], ...LOCAL };
+try { Object.assign(S, JSON.parse(localStorage.getItem(KEY))); } catch { }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ prefs: S.prefs, seenNotice: S.seenNotice, seenChat: S.seenChat })); } catch { } };
+// Shows a change at once and sends it. If the server refuses it, DB puts the old value back.
+const send = (promise, note) => { promise.then(() => note && push(note)).catch(e => { console.warn(e); toast(e.code === 'permission-denied' ? 'সেভ হয়নি, অনুমতি নেই' : 'সেভ হয়নি, আবার চেষ্টা করো'); }); };
+async function push(note) { // asks the sender program to notify the others
+  if (!PUSH_URL) return;
+  for (const wait of [0, 4000]) {
+    await new Promise(r => setTimeout(r, wait));
+    try { const r = await fetch(PUSH_URL + '/send', { method: 'POST', headers: { Authorization: 'Bearer ' + await DB.idToken(), 'Content-Type': 'application/json' }, body: JSON.stringify(note) }); if (r.ok || r.status < 500) return; } catch { }
+  }
+}
 let stack = [{ s: 'board' }], sheet = null, draft = {}, month = null, room = 'group', logMode = 'task', editing = null, showDone = false;
 
-const P = id => S.people.find(p => p.id === id), T = id => S.tasks.find(t => t.id === id), col = id => COL[P(id).c % COL.length];
+const P = id => S.people.find(p => p.id === id) || { id, name: '...', c: 0 }, T = id => S.tasks.find(t => t.id === id), col = id => COL[P(id).c % COL.length];
 const poss = n => n + (/[\u09be-\u09cc\u0985-\u0994aeiouAEIOU]$/.test(n) ? 'র' : 'ের');
-const nm = id => id === S.me ? 'তুমি' : esc(P(id).name), isMe = id => id === S.me;
+const nm = id => isMe(id) ? 'তুমি' : esc(P(id).name), isMe = id => id === S.me;
 const MON = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
 const DAY = ['রবিবার', 'সোমবার', 'মঙ্গলবার', 'বুধবার', 'বৃহস্পতিবার', 'শুক্রবার', 'শনিবার'];
 const dm = d => { const x = L.pd(d); return bn(x.getDate()) + ' ' + MON[x.getMonth()]; };
@@ -18,6 +30,7 @@ const when = t => { const d = L.ds(new Date(t)); return (d === today() ? '' : da
 const hr = m => bn(+(m / 60).toFixed(1)) + ' ঘণ্টা';
 const dur = m => { const h = Math.floor(m / 60), r = Math.round(m % 60); return [h ? bn(h) + ' ঘণ্টা' : '', r || !h ? bn(r) + ' মিনিট' : ''].filter(Boolean).join(' '); };
 const url = u => { u = String(u || '').trim(); if (!u) return ''; if (!/^[a-z][\w+.-]*:/i.test(u)) u = 'https://' + u; try { const x = new URL(u); return /^https?:$/.test(x.protocol) && x.hostname.includes('.') ? x.href : null; } catch { return null; } };
+const tname = id => esc(T(id)?.name || 'মুছে ফেলা টাস্ক');
 const kind = u => /drive\.google|docs\.google/.test(u) ? 'ড্রাইভ' : /youtu/.test(u) ? 'ভিডিও' : u ? 'ওয়েবসাইট' : '';
 const ment = t => { let h = esc(t); ['সবাই', ...S.people.map(p => p.name)].sort((a, b) => b.length - a.length).forEach(n => h = h.split('@' + esc(n)).join(`<b>@\u2060${esc(n)}</b>`)); return h.replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener" style="text-decoration:underline">${u}</a>`); };
 const hitsMe = n => n.p !== S.me && (n.text.includes('@সবাই') || n.text.includes('@' + P(S.me).name));
@@ -42,6 +55,7 @@ V.board = () => {
   const goal = m.end ? (m.end >= td ? `${dm(m.end)}, আর ${bn(L.diff(td, m.end))} দিন` : `${dm(m.end)} পার হয়ে গেছে`) : 'শেষ সীমা ঠিক হয়নি';
   return `<header><button class="f1 tap" data-a="goal"><span style="display:block;font-size:26px;line-height:1.25;font-weight:700">${esc(m.name || 'লক্ষ্য ঠিক করো')}</span><span class="g">${goal}</span></button>${drive()}<button class="btn i" data-a="go" data-v="settings" aria-label="নোটিফিকেশন সেটিংস">${I(BELL)}</button></header>
   <main><p class="g" style="font-size:14px">${S.tasks.length > 15 ? `মোট ${bn(S.tasks.length)}টি টাস্কের শেষ ১৫টি নিচে।` : `মোট ${bn(S.tasks.length)}টি টাস্ক।`} ব্লক যত চওড়া, টাস্ক তত বড়। আধা ভরা মানে চলছে।</p>
+  ${S.tasks.length ? '' : `<button class="btn p w" data-a="newtask" style="margin-top:14px">প্রথম টাস্ক যোগ করো</button>`}
   ${L.rank(S).map(p => {
     const c = col(p.id), n = now(p.id), l = lastLog(p.id), lt = L.late(S, p.id, td), x = L.xp(S, p.id), wk = L.weekMin(S, p.id, td), me = isMe(p.id), tk = n || (l && l.task && T(l.task));
     return `<section class="per"><div class="top"><div><h2><button class="tap" data-a="person" data-v="${p.id}">${esc(p.name)}${me ? ' (তুমি)' : ''}</button></h2>
@@ -67,7 +81,7 @@ V.person = ({ id }) => {
   <div class="row sp" style="margin-top:16px"><h2 class="big">এই সপ্তাহে ${hr(L.sum(ms))}</h2><span class="g">মোট ${hr(L.sum(logs.map(l => l.min)))}</span></div>
   <div class="bars">${ms.map((m, i) => `<div><span class="b">${m ? bn(+(m / 60).toFixed(1)) : ''}</span><i style="height:${m ? Math.max(4, m / mx * 100) : 3}px;${m ? 'background:' + c : ''}"></i><span class="g">${L.add(ws, i) === td ? 'আজ' : wd[i]}</span></div>`).join('')}</div>
   <h2 class="big" style="margin:20px 0 8px">${me ? 'তোমার সব লগ' : 'কী কী করেছে'}</h2>
-  ${list.slice(0, 60).map(l => `<div class="item"><div class="row sp"><span class="b">${l.task ? esc(T(l.task)?.name) : 'অতিরিক্ত অনুশীলন'}${l.done ? '' : l.task ? ' <span class="g" style="font-weight:400">(চলছে)</span>' : ''}</span><span class="g no s">${day(l.date)}</span></div><div class="g s">${dur(l.min)}${l.key ? '। ' + esc(l.key) : ''}</div>${l.stuck ? `<div class="s"><span class="b">আটকে আছে:</span> ${esc(l.stuck)}</div>` : ''}${me ? `<div class="row" style="gap:20px"><button class="link" data-a="editlog" data-v="${l.id}">বদলাও</button><button class="link" data-a="ask" data-k="log" data-v="${l.id}">মুছো</button></div>` : ''}</div>`).join('') || '<p class="g">এখনো কোনো লগ নেই।</p>'}
+  ${list.slice(0, 60).map(l => `<div class="item"><div class="row sp"><span class="b">${l.task ? tname(l.task) : 'অতিরিক্ত অনুশীলন'}${l.done ? '' : l.task ? ' <span class="g" style="font-weight:400">(চলছে)</span>' : ''}</span><span class="g no s">${day(l.date)}</span></div><div class="g s">${dur(l.min)}${l.key ? '। ' + esc(l.key) : ''}</div>${l.stuck ? `<div class="s"><span class="b">আটকে আছে:</span> ${esc(l.stuck)}</div>` : ''}${me ? `<div class="row" style="gap:20px"><button class="link" data-a="editlog" data-v="${l.id}">বদলাও</button><button class="link" data-a="ask" data-k="log" data-v="${l.id}">মুছো</button></div>` : ''}</div>`).join('') || '<p class="g">এখনো কোনো লগ নেই।</p>'}
   ${me ? '' : `<button class="link" data-a="reset" data-v="${id}" style="display:block;margin:12px auto 0">পাসওয়ার্ড রিসেট লিংক বানাও</button>`}</main>
   ${me ? '' : `<div class="comp two"><button class="btn p" data-a="poke" data-v="${id}">খোঁচা দাও</button><button class="btn" data-a="dm" data-v="${id}">মেসেজ</button></div>`}`;
 };
@@ -116,7 +130,7 @@ V.notice = () => {
   const ms = months(), cur = ms.includes(month) ? month : ms[ms.length - 1], i = ms.indexOf(cur), [y, m] = cur.split('-');
   const list = S.notices.filter(n => L.ds(new Date(n.at)).slice(0, 7) === cur).sort((a, b) => b.at - a.at), ar = (n, d, l) => `<button class="btn i" data-a="month" data-v="${ms[n] || ''}" aria-label="${l}" ${ms[n] ? '' : 'disabled style="opacity:.35"'}>${I(d, 20, 2)}</button>`;
   return head('নোটিশ') + `<main><div class="row" style="margin-bottom:14px"><div class="f1"><div style="font-size:30px;line-height:1.2;font-weight:700">${MON[m - 1]}</div><div class="g">${bn(y)}, ${bn(list.length)}টি নোটিশ</div></div>${ar(i - 1, BK, 'আগের মাস')}${ar(i + 1, FW, 'পরের মাস')}</div>
-  ${list.map(n => n.sys ? `<div class="item row sp g s"><span>${esc(n.text)}</span><span class="no">${day(L.ds(new Date(n.at)))}</span></div>` : `<article class="item"><div class="row" style="gap:8px">${sq(n.p)}<b class="b f1">${nm(n.p)}</b><span class="g s">${day(L.ds(new Date(n.at)))}</span></div><div style="margin-top:4px;font-size:17px;white-space:pre-wrap">${ment(n.text)}</div>${hitsMe(n) ? '<div class="red b s">তোমাকে মেনশন করেছে</div>' : ''}${isMe(n.p) ? `<button class="link" data-a="ask" data-k="notice" data-v="${n.id}">মুছো</button>` : ''}</article>`).join('') || '<p class="item g">এই মাসে এখনো কোনো নোটিশ নেই।</p>'}</main>${cur === today().slice(0, 7) ? comp('notice', 'নোটিশ লেখো, @ দিয়ে মেনশন') : ''}` + nav('notice');
+  ${list.map(n => n.sys ? `<div class="item row sp g s"><span>${isMe(n.p) ? 'তুমি' : esc(P(n.p).name)} ${esc(poss(P(n.who).name))} জন্য পাসওয়ার্ড রিসেট করার লিংক বানিয়েছে</span><span class="no">${day(L.ds(new Date(n.at)))}</span></div>` : `<article class="item"><div class="row" style="gap:8px">${sq(n.p)}<b class="b f1">${nm(n.p)}</b><span class="g s">${day(L.ds(new Date(n.at)))}</span></div><div style="margin-top:4px;font-size:17px;white-space:pre-wrap">${ment(n.text)}</div>${hitsMe(n) ? '<div class="red b s">তোমাকে মেনশন করেছে</div>' : ''}${isMe(n.p) ? `<button class="link" data-a="ask" data-k="notice" data-v="${n.id}">মুছো</button>` : ''}</article>`).join('') || '<p class="item g">এই মাসে এখনো কোনো নোটিশ নেই।</p>'}</main>${cur === today().slice(0, 7) ? comp('notice', 'নোটিশ লেখো, @ দিয়ে মেনশন') : ''}` + nav('notice');
 };
 V.chat = () => {
   const list = S.chats.filter(c => c.room === room).sort((a, b) => a.at - b.at);
@@ -140,12 +154,18 @@ V.settings = () => head('নোটিফিকেশন', '', 1) + `<main><p cla
   ${PR.map(([k, t]) => `<div class="row" style="padding:10px 0;border-top:1px solid var(--line)"><span class="f1 b" style="font-size:17px;line-height:1.3">${t}</span><div class="seg t" role="group" aria-label="${t}">${['শব্দ', 'নীরব', 'বন্ধ'].map((n, i) => `<button data-a="pref" data-k="${k}" data-v="${i}" aria-pressed="${S.prefs[k] === i}">${n}</button>`).join('')}</div></div>`).join('')}
   <div class="item" style="padding:16px 0"><label for="test">পরীক্ষা করে দেখো</label><select id="test">${PR.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select><button class="btn w" data-a="test" style="margin-top:10px">৫ সেকেন্ড পরে পাঠাও</button><p class="g s" style="margin-top:6px">চেপে অ্যাপ থেকে বেরিয়ে যাও, তাহলে আসল নোটিফিকেশনের মতো দেখবে।</p></div>
   ${phone()}
-  <div class="item"><button class="link" data-a="ask" data-k="demo">ডেমো আবার শুরু থেকে</button></div></main>`;
+  <div class="item" style="padding:16px 0"><b class="big">বন্ধুকে যোগ করো</b><p class="g">এই গ্রুপ কোডটা শুধু নতুন কেউ যোগ দিলে লাগবে।</p><div style="font-size:30px;font-weight:700;letter-spacing:2px;margin:6px 0">${esc(S.code)}</div><button class="btn w" data-a="invite">কোডটা পাঠাও</button></div>
+  <div class="item" style="padding:16px 0"><b class="big">গ্রুপের তথ্যের কপি</b><p class="g">মাসে একবার রেখে দাও। তোমার নিজের মেসেজও এতে থাকবে।</p><button class="btn w" data-a="backup" style="margin-top:10px">কপি সেভ করো</button></div>
+  <div class="item"><button class="link" data-a="ask" data-k="out">লগ আউট</button></div></main>`;
 
-V.login = () => `<main style="padding-top:56px;padding-bottom:28px;display:flex;flex-direction:column"><div class="logo" aria-hidden="true">${[3, 2, 3, 1, 2].map((w, i) => `<span style="flex:${w};background:${COL[i]}"></span>`).join('')}</div>
-  <h1 style="margin-top:28px;font-size:40px;line-height:1.2;font-weight:700">Ebar Serious!</h1><p class="g" style="margin-bottom:24px;font-size:18px">কে কতদূর এগোল, সবাই দেখি।</p>
-  <form data-f="login" style="flex:1">${F('a-n', 'নাম', '', 'যেমন: শিহান', 'maxlength="20"')}${F('a-p', 'পাসওয়ার্ড', '', '', 'type="password"')}${F('a-c', 'গ্রুপ কোড', '', 'শুধু প্রথমবার লাগবে')}
-  <p class="g">এটা ডেমো, তাই নামটা দিলেই হবে। বাকি ঘর ফাঁকা রাখো। বন্ধুরা আর তাদের তথ্য সব উদাহরণ।</p><button class="btn p" style="margin-top:auto">ঢুকে পড়ো</button></form></main>`;
+let resetting = null, working = false; // the reset code while someone sets a new password
+const logo = `<div class="logo" aria-hidden="true">${[3, 2, 3, 1, 2].map((w, i) => `<span style="flex:${w};background:${COL[i]}"></span>`).join('')}</div>`;
+V.wait = () => `<main style="padding-top:56px">${logo}<p class="g" style="margin-top:28px;font-size:18px">একটু দাঁড়াও...</p></main>`;
+V.login = () => `<main style="padding-top:44px;padding-bottom:28px;display:flex;flex-direction:column">${logo}
+  <h1 style="margin-top:24px;font-size:40px;line-height:1.2;font-weight:700">Ebar Serious!</h1><p class="g" style="margin-bottom:22px;font-size:18px">${S.replaced ? 'এই নামের পাসওয়ার্ড বদলানো হয়েছে। নতুনটা দিয়ে ঢোকো।' : resetting !== null ? 'নতুন পাসওয়ার্ড দাও।' : 'কে কতদূর এগোল, সবাই দেখি।'}</p>
+  ${resetting !== null ? `<form data-f="reset" style="flex:1">${F('a-r', 'রিসেট কোড', resetting, 'বন্ধুর পাঠানো কোড')}${F('a-p', 'নতুন পাসওয়ার্ড', '', 'অন্তত ৬ অক্ষর', 'type="password"')}<div class="err" id="a-e"></div><button class="btn p" style="margin-top:auto">সেভ করে ঢোকো</button><button type="button" class="link" data-a="resetform">ফিরে যাও</button></form>`
+  : `<form data-f="login" style="flex:1">${F('a-n', 'নাম', '', 'যেমন: শিহান', 'maxlength="20"')}${F('a-p', 'পাসওয়ার্ড', '', 'অন্তত ৬ অক্ষর', 'type="password"')}${F('a-c', 'গ্রুপ কোড', '', 'শুধু প্রথমবার লাগবে', 'autocapitalize="none"')}
+  <div class="err" id="a-e"></div><button class="btn p" style="margin-top:auto">ঢুকে পড়ো</button><button type="button" class="link" data-a="resetform">পাসওয়ার্ড ভুলে গেছ? বন্ধুর পাঠানো রিসেট কোড দাও</button></form>`}</main>`;
 
 const SH = {};
 SH.panel = ({ id, p }) => {
@@ -159,16 +179,17 @@ SH.panel = ({ id, p }) => {
   ${t.link ? `<a class="btn" href="${esc(t.link)}" target="_blank" rel="noopener" style="margin:4px 0 14px">${I(DRV, 18, 2)}রিসোর্স খোলো (${kind(t.link)})</a>` : ''}
   ${t.note ? `<p style="margin-bottom:14px"><b class="b">সবার জন্য কথা</b><br>${esc(t.note)}</p>` : ''}
   ${keys.length ? `<p style="margin-bottom:14px"><b class="b">মূল কথা</b><br>${keys.map(l => esc(l.key)).join('<br>')}</p>` : ''}
-  ${prev ? `<p style="margin-bottom:14px"><b class="b">আগের শেষ করা টাস্ক</b><br>${esc(T(prev.task).name)}, ${day(prev.date)}, ${dur(L.minsOn(S, p, prev.task))}</p>` : ''}
+  ${prev ? `<p style="margin-bottom:14px"><b class="b">আগের শেষ করা টাস্ক</b><br>${tname(prev.task)}, ${day(prev.date)}, ${dur(L.minsOn(S, p, prev.task))}</p>` : ''}
   <b class="b">কে কোথায়</b>${S.people.map(q => `<div class="row" style="gap:8px;padding:3px 0">${sq(q.id)}<span class="f1">${nm(q.id)}</span><span class="g">${L.isDone(S, q.id, id) ? 'শেষ, ' + dur(L.minsOn(S, q.id, id)) : L.isGoing(S, q.id, id) ? 'চলছে, ' + dur(L.minsOn(S, q.id, id)) : 'বাকি'}</span></div>`).join('')}
   <div class="${me || mine ? '' : 'two'}" style="margin-top:18px">${mine ? '' : L.isGoing(S, S.me, id) ? `<button class="btn p w" data-a="logtask" data-v="${id}">লগ দাও</button>` : `<button class="btn p w" data-a="start" data-v="${id}">${me ? 'শুরু করি' : 'আমিও শুরু করি'}</button>`}${me ? '' : `<button class="btn w" data-a="poke" data-v="${p}">খোঁচা দাও</button>`}</div>
   ${isMe(t.by) ? `<div class="row" style="gap:20px;margin-top:8px"><button class="link" data-a="edittask" data-v="${id}">টাস্ক বদলাও</button><button class="link" data-a="ask" data-k="task" data-v="${id}">টাস্ক মুছো</button></div>` : `<p class="g s" style="margin-top:10px">যোগ করেছে ${nm(t.by)}</p>`}`;
 };
 SH.goal = () => `<div class="row sp" style="margin-bottom:12px"><h1 style="font-size:24px">গ্রুপের লক্ষ্য</h1><button class="btn i" data-a="close" aria-label="বন্ধ করো">${I('M6 6l12 12M18 6L6 18', 20, 2)}</button></div><form data-f="goal">${F('g-n', 'লক্ষ্যের নাম', S.goal.name, 'যেমন: IELTS', 'maxlength="30"')}${F('g-e', 'শেষ দিন', S.goal.end, '', 'type="date"', 'ফাঁকা রাখলে কোনো শেষ সীমা থাকবে না।')}
   <label class="check"><input type="checkbox" id="g-on" ${S.weekly.on ? 'checked' : ''}>সাপ্তাহিক ঘণ্টার লক্ষ্য</label>${F('g-h', 'সপ্তাহে কত ঘণ্টা', bn(S.weekly.h), '', 'inputmode="decimal"')}${F('g-d', 'গ্রুপের ড্রাইভ লিংক', S.drive, 'https://drive.google.com/...', 'inputmode="url"')}<button class="btn p">সবার জন্য সেভ করো</button></form>`;
-SH.ask = ({ k, v }) => `<h1 style="font-size:24px">${{ log: 'লগটা মুছবে?', notice: 'নোটিশটা মুছবে?', task: 'টাস্কটা মুছবে?', demo: 'ডেমো শুরু থেকে?' }[k]}</h1><p style="margin:6px 0 18px">${{ log: 'এর ঘণ্টা আর XP চলে যাবে।', notice: 'সবার বোর্ড থেকে চলে যাবে।', task: 'সবার এই টাস্কের লগ, ঘণ্টা আর XP চলে যাবে।', demo: 'তুমি যা যা লিখেছ সব মুছে যাবে।' }[k]}</p><div class="two"><button class="btn" data-a="close">থাক</button><button class="btn p" data-a="del" data-k="${k}" data-v="${v || ''}">${k === 'demo' ? 'শুরু করো' : 'মুছো'}</button></div>`;
+SH.ask = ({ k, v }) => `<h1 style="font-size:24px">${{ log: 'লগটা মুছবে?', notice: 'নোটিশটা মুছবে?', task: 'টাস্কটা মুছবে?', out: 'লগ আউট করবে?', reset: 'রিসেট লিংক বানাবে?' }[k]}</h1><p style="margin:6px 0 18px">${{ log: 'এর ঘণ্টা আর XP চলে যাবে।', notice: 'সবার বোর্ড থেকে চলে যাবে।', task: 'এই টাস্কের XP সবার কাছ থেকে চলে যাবে। পড়ার ঘণ্টা থাকবে।', out: 'আবার ঢুকতে নাম আর পাসওয়ার্ড লাগবে।', reset: 'লিংকটা পেলে যে কেউ এই নামে ঢুকতে পারবে, তাই শুধু তাকেই পাঠাও। তুমি বানিয়েছ, এটা নোটিশ বোর্ডে সবাই দেখবে।' }[k]}</p><div class="two"><button class="btn" data-a="close">থাক</button><button class="btn p" data-a="del" data-k="${k}" data-v="${v || ''}">${{ out: 'লগ আউট', reset: 'বানাও' }[k] || 'মুছো'}</button></div>`;
+SH.made = ({ code }) => `<h1 style="font-size:24px">গ্রুপ তৈরি হয়েছে</h1><p style="margin:6px 0">বন্ধুরা যোগ দিতে এই কোডটা লাগবে:</p><div style="font-size:36px;font-weight:700;letter-spacing:2px">${esc(code)}</div><p class="g" style="margin:6px 0 18px">পরে ঘণ্টার বোতামে চাপলেও কোডটা পাবে।</p><button class="btn p w" data-a="close">ঠিক আছে</button>`;
 SH.gain = ({ x, up, lv, name }) => `<div style="text-align:center;padding:12px 0"><div class="g big">${esc(name)}</div><div style="font-size:64px;line-height:1.1;font-weight:700">+${bn(x)} XP</div>${up ? `<div style="font-size:24px;font-weight:700;margin-top:6px">লেভেল ${bn(lv)}!</div>` : ''}</div><button class="btn p w" data-a="close" style="margin-top:14px">ঠিক আছে</button>`;
-SH.reset = ({ id }) => `<h1 style="font-size:24px">${esc(poss(P(id).name))} রিসেট লিংক</h1><p style="margin:6px 0 18px">আসল অ্যাপে এখানে একটা লিংক তৈরি হবে। সেটা একবার কাজ করবে, আর ১ ঘণ্টা পরে বাতিল হবে। ডেমোতে কোনো লিংক বানানো হয় না। কে কার জন্য বানিয়েছে, তা নোটিশ বোর্ডে সবাই দেখবে।</p><button class="btn p w" data-a="close">ঠিক আছে</button>`;
+SH.reset = ({ id }) => `<h1 style="font-size:24px">${esc(poss(P(id).name))} রিসেট লিংক তৈরি</h1><p style="margin:6px 0 18px">এটা একবার কাজ করবে, ১ ঘণ্টার মধ্যে। শুধু ${esc(P(id).name)}কেই পাঠাও।</p><div class="two"><button class="btn" data-a="close">বন্ধ করো</button><button class="btn p" data-a="share">পাঠাও</button></div>`;
 
 let tt; function toast(t) { $('#toast').textContent = t; clearTimeout(tt); tt = setTimeout(() => $('#toast').textContent = '', 2600); }
 const N = window.Native; // the Android side; missing in a normal browser
@@ -176,7 +197,7 @@ function notify(k, title, body, wait = 0) { const m = S.prefs[k]; if (m === 2) r
 
 let lastKey = '';
 function render(top) {
-  const c = S.in ? stack[stack.length - 1] : { s: 'login' }, key = c.s + (c.id || '') + (c.s === 'chat' ? room : ''), y = $('#app main')?.scrollTop || 0;
+  const c = !S.ready ? { s: 'wait' } : S.in ? stack[stack.length - 1] : { s: 'login' }, key = c.s + (c.id || '') + (c.s === 'chat' ? room : ''), y = $('#app main')?.scrollTop || 0;
   if (c.s === 'notice') { S.seenNotice = Date.now(); save(); }
   if (c.s === 'chat') { S.seenChat[room] = Date.now(); save(); }
   $('#app').innerHTML = V[c.s](c);
@@ -205,26 +226,29 @@ const err = (id, m) => { $('#' + id + '-e').textContent = m; $('#' + id).focus()
 const A = {
   back: () => goBack(), close: () => { sheet = null; drawSheet(); }, tab: d => { if (d.v === 'log' && editing) draft.log = null; tab(d.v); }, go: d => go(d.v), person: d => go('person', { id: d.v }),
   panel: d => { sheet = { s: 'panel', id: d.v, p: d.p }; drawSheet(); }, goal: () => { sheet = { s: 'goal' }; drawSheet(); }, ask: d => { sheet = { s: 'ask', k: d.k, v: d.v }; drawSheet(); },
-  reset: d => { sheet = { s: 'reset', id: d.v }; drawSheet(); }, done: () => { showDone = !showDone; render(); }, newtask: () => { draft.task = null; go('newtask'); }, edittask: d => { draft.task = null; go('newtask', { id: d.v }); },
+  reset: d => { sheet = { s: 'ask', k: 'reset', v: d.v }; drawSheet(); }, share: d => N ? N.share(sheet.text) : navigator.clipboard?.writeText(sheet.text),
+  invite: () => { const t = `Ebar Serious! অ্যাপে আমাদের গ্রুপের কোড: ${S.code}`; N ? N.share(t) : toast(S.code); }, backup: () => { const { ready, in: _, prefs, seenChat, seenNotice, code, ...x } = S; const t = JSON.stringify({ saved: new Date().toISOString(), ...x }, null, 1); N ? N.save(`ebar-serious-${today()}.json`, t) : console.log(t.length); },
+  resetform: () => { resetting = resetting === null ? '' : null; render(1); }, done: () => { showDone = !showDone; render(); }, newtask: () => { draft.task = null; go('newtask'); }, edittask: d => { draft.task = null; go('newtask', { id: d.v }); },
   mode: d => { logMode = d.v; render(); }, hours: d => { $('#l-h').value = draft.log.h = d.v === '.৫' ? '০.৫' : d.v; $('#l-h-e').textContent = ''; live(); },
   logtask: d => { editing = null; logMode = 'task'; draft.log = { task: d.v, h: '', key: '', stuck: '', done: !!d.d, date: today() }; tab('log'); },
   editlog: d => { editing = d.v; draft.log = null; logMode = S.logs.find(l => l.id === d.v).task ? 'task' : 'extra'; go('log'); },
-  start: d => { S.starts.push({ p: S.me, task: d.v, at: Date.now() }); save(); render(); toast('শুরু হলো। পড়া শেষে লগ দিও।'); },
+  start: d => { send(DB.put('starts', S.me + '_' + d.v, { p: S.me, task: d.v, at: Date.now() })); toast('শুরু হলো। পড়া শেষে লগ দিও।'); },
   poke: d => {
     const last = Math.max(0, ...S.chats.filter(c => c.poke && c.p === S.me && c.room === d.v).map(c => c.at)), w = Math.ceil((last + 36e5 - Date.now()) / 6e4);
     if (w > 0) return toast(`আবার খোঁচা দিতে পারবে ${bn(w)} মিনিট পরে`);
-    S.chats.push({ id: uid(), room: d.v, p: S.me, at: Date.now(), text: 'পড়তে বসো!', poke: true }); save(); if (!sheet) render(); toast(`${P(d.v).name}কে খোঁচা দিয়েছ`);
+    const id = DB.newId(); send(DB.say(d.v, id, { p: S.me, at: Date.now(), text: 'পড়তে বসো!', poke: true }), { t: 'msg', room: DB.room(d.v), id }); toast(`${P(d.v).name}কে খোঁচা দিয়েছ`);
   },
   dm: d => { room = d.v; draft.chat = ''; tab('chat'); }, room: d => { room = d.v; draft.chat = ''; render(1); }, month: d => { month = d.v; render(1); },
   mention: d => { const i = $('.comp input'); i.value = i.value.replace(/@[^\s@]*$/, '@' + d.v + ' '); draft[i.id] = i.value; $('#sug').hidden = true; i.focus(); },
-  pref: d => { S.prefs[d.k] = +d.v; save(); render(); },
+  pref: d => { S.prefs[d.k] = +d.v; save(); device(1); render(); },
   test: () => { const [k, , t, b] = PR.find(p => p[0] === $('#test').value); if (N) N.allow(); toast(notify(k, t, b, 5000) ? 'আসছে ৫ সেকেন্ড পরে' : 'এটা বন্ধ করা আছে'); },
   copy: () => { N.copy(JSON.parse(N.status()).token); toast('কপি হয়েছে'); }, native: d => N[d.v](),
-  del: ({ k, v }) => {
-    if (k === 'demo') { S = seed(); stack = [{ s: 'board' }]; draft = {}; room = 'group'; }
-    if (k === 'log') S.logs = S.logs.filter(l => l.id !== v); if (k === 'notice') S.notices = S.notices.filter(n => n.id !== v);
-    if (k === 'task') { S.tasks = S.tasks.filter(t => t.id !== v); S.logs = S.logs.filter(l => l.task !== v); S.starts = S.starts.filter(s => s.task !== v); draft.log = null; }
-    sheet = null; save(); render();
+  del: async ({ k, v }) => {
+    sheet = null; drawSheet();
+    if (k === 'out') { S.ready = false; render(); return DB.logout(N && JSON.parse(N.status()).token); }
+    if (k === 'reset') { toast('বানাচ্ছি...'); try { const { code, notice } = await DB.makeReset(v); push({ t: 'notice', id: notice }); const n = P(v).name; sheet = { s: 'reset', id: v, text: PUSH_URL ? `Ebar Serious! ${poss(n)} নতুন পাসওয়ার্ড দাও (১ ঘণ্টার মধ্যে): ${PUSH_URL}/r#${code}` : `Ebar Serious! ${poss(n)} রিসেট কোড (১ ঘণ্টার মধ্যে): ${code}` }; drawSheet(); } catch (e) { toast(e.code === 'unavailable' ? 'ইন্টারনেট নেই' : 'বানানো যায়নি, আবার চেষ্টা করো'); } return; }
+    const col = k + 's', x = S[col].find(i => i.id === v); if (!x) return; if (k === 'task') draft.log = null;
+    send(DB.del(col, x)); render();
   }
 };
 document.addEventListener('click', e => {
@@ -240,21 +264,54 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('submit', e => {
   e.preventDefault(); const f = e.target.dataset.f, val = id => $('#' + id).value.trim();
-  if (f === 'login') { const n = val('a-n'); if (!n) return err('a-n', 'নাম দাও'); if (/[\s@]/.test(n)) return err('a-n', 'নামটা এক শব্দে দাও'); if (S.people.some(p => p.id !== S.me && p.name === n)) return err('a-n', 'এই নামে একজন আছে'); const old = P(S.me).name; S.notices.forEach(x => x.text = x.text.split('@' + old).join('@' + n)); P(S.me).name = n; S.in = true; save(); if (N) N.allow(); return tab('board'); }
+  if (f === 'login' || f === 'reset') {
+    if (working) return; const pass = $('#a-p').value, n = f === 'login' ? val('a-n') : '', bad = { 'auth/invalid-credential': 'পাসওয়ার্ড ভুল', 'auth/wrong-password': 'পাসওয়ার্ড ভুল', 'auth/network-request-failed': 'ইন্টারনেট নেই', offline: 'ইন্টারনেট নেই', unavailable: 'ইন্টারনেট নেই', 'auth/too-many-requests': 'অনেকবার চেষ্টা হয়েছে, একটু পরে দাও', 'need-code': 'এই নামে কেউ নেই। নতুন হলে গ্রুপ কোড দাও, নাহলে নামটা দেখো', 'bad-code': 'গ্রুপ কোড ঠিক নেই', 'bad-reset': 'কোডটা ভুল, পুরোনো বা আগে ব্যবহার হয়েছে' };
+    if (f === 'login') { if (!n) return err('a-n', 'নাম দাও'); if (/[\s@]/.test(n)) return err('a-n', 'নামটা এক শব্দে দাও'); }
+    if (f === 'reset' && !val('a-r')) return err('a-r', 'কোড দাও'); if (pass.length < 6) return err('a-p', 'অন্তত ৬ অক্ষর দাও');
+    working = true; const b = e.target.querySelector('.btn'), old = b.textContent; b.textContent = 'একটু দাঁড়াও...'; $('#a-e').textContent = '';
+    (f === 'login' ? DB.login(n, pass, val('a-c')) : DB.useReset(val('a-r').split('#').pop(), pass)).then(r => { resetting = null; S.replaced = false; tab('board'); if (r?.made) { sheet = { s: 'made', code: r.made }; drawSheet(); } if (N) N.allow(); })
+      .catch(x => { console.warn(x); b.textContent = old; $('#a-e').textContent = bad[x.code] || 'হলো না, আবার চেষ্টা করো (' + (x.code || 'error') + ')'; }).finally(() => working = false);
+    return;
+  }
   if (f === 'task') {
     const h = num(val('t-h')), link = url(val('t-link')), id = e.target.dataset.v; if (!val('t-name')) return err('t-name', 'টাস্কের নাম দাও'); if (link === null) return err('t-link', 'লিংকটা ঠিক নেই'); if (!(h > 0 && h <= 100)) return err('t-h', '০.১ থেকে ১০০');
     const x = { name: val('t-name'), link, h, due: val('t-due') || null, note: val('t-note') };
-    if (id) Object.assign(T(id), x); else S.tasks.push({ id: uid(), ...x, by: S.me, at: Date.now() });
-    draft.task = null; save(); tab('tasks'); return toast(id ? 'সেভ হয়েছে' : 'সবার জন্য যোগ হয়েছে');
+    const k = id || DB.newId(), was = T(id); send(DB.put('tasks', k, was ? { ...was, ...x } : { ...x, by: S.me, at: Date.now() }), id ? null : { t: 'task', id: k });
+    draft.task = null; tab('tasks'); return toast(id ? 'সেভ হয়েছে' : 'সবার জন্য যোগ হয়েছে');
   }
   if (f === 'log') {
     const n = entry(); if (!(n.min > 0 && n.min <= 960)) return err('l-h', '০.১ থেকে ১৬ ঘণ্টার মধ্যে লেখো');
-    const old = S.logs.find(l => l.id === n.id), b = L.xp(S, S.me); if (old) n.at = old.at; else n.id = uid();
-    S = withLog(n); const a = L.xp(S, S.me); draft.log = null; editing = null; logMode = 'task'; save(); tab('board');
+    const old = S.logs.find(l => l.id === n.id), b = L.xp(S, S.me); if (old) n.at = old.at; else n.id = DB.newId();
+    S = withLog(n); send(DB.put('logs', n.id, n), old ? null : { t: 'log', id: n.id, lv: L.level(L.xp(S, S.me)) > L.level(b) ? L.level(L.xp(S, S.me)) : 0 }); const a = L.xp(S, S.me); draft.log = null; editing = null; logMode = 'task'; tab('board');
     if (a > b) { sheet = { s: 'gain', x: a - b, up: L.level(a) > L.level(b), lv: L.level(a), name: n.task ? T(n.task).name : 'অতিরিক্ত অনুশীলন' }; drawSheet(); } else toast('সেভ হয়েছে'); return;
   }
-  if (f === 'goal') { const h = num(val('g-h')), d = url(val('g-d')); if (d === null) return err('g-d', 'লিংকটা ঠিক নেই'); if ($('#g-on').checked && !(h > 0 && h <= 168)) return err('g-h', '১ থেকে ১৬৮'); S.goal = { name: val('g-n'), end: val('g-e') }; S.weekly = { on: $('#g-on').checked, h: h > 0 ? h : S.weekly.h }; S.drive = d; sheet = null; save(); render(); return toast('সেভ হয়েছে'); }
-  if (f === 'notice' || f === 'chat') { const t = val(f); if (!t) return; if (f === 'notice') { S.notices.push({ id: uid(), p: S.me, at: Date.now(), text: t }); month = null; } else S.chats.push({ id: uid(), room, p: S.me, at: Date.now(), text: t }); draft[f] = ''; save(); render(1); if (f === 'chat') $('#chat').focus(); }
+  if (f === 'goal') { const h = num(val('g-h')), d = url(val('g-d')); if (d === null) return err('g-d', 'লিংকটা ঠিক নেই'); if ($('#g-on').checked && !(h > 0 && h <= 168)) return err('g-h', '১ থেকে ১৬৮'); send(DB.group({ goal: val('g-n'), end: val('g-e'), weekOn: $('#g-on').checked, weekH: h > 0 ? h : S.weekly.h, drive: d })); sheet = null; drawSheet(); return toast('সেভ হয়েছে'); }
+  if (f === 'notice' || f === 'chat') { const t = val(f); if (!t) return; const id = DB.newId(), m = { p: S.me, at: Date.now(), text: t }; draft[f] = ''; $('#' + f).value = ''; if (f === 'notice') { month = null; send(DB.put('notices', id, m), { t: 'notice', id }); } else send(DB.say(room, id, m), { t: 'msg', room: DB.room(room), id }); if (f === 'chat') $('#chat').focus(); }
+});
+// Something changed on the server. Never disturb a form or a half-typed message.
+let queued = 0;
+function refresh() {
+  if (queued) return; queued = requestAnimationFrame(() => {
+    queued = 0; const a = document.activeElement, c = S.in ? stack[stack.length - 1].s : '';
+    if (S.in && /^(log|newtask)$/.test(c) && $('#app form') || (sheet && sheet.s === 'goal') || (!S.in && S.ready && $('[data-f=login],[data-f=reset]') && !S.replaced)) return;
+    const keep = a && /^(notice|chat)$/.test(a.id) ? [a.id, a.selectionStart] : null, sug = $('#sug')?.innerHTML; render();
+    if (keep) { const i = $('#' + keep[0]); if (i) { i.focus(); i.setSelectionRange(keep[1], keep[1]); if (sug) { $('#sug').innerHTML = sug; $('#sug').hidden = !/@[^\s@]*$/.test(i.value); } } }
+  });
+}
+const RULE = { tasks: t => ({ ...t, link: url(t.link) || '', h: +t.h || 1, due: /^\d{4}-\d\d-\d\d$/.test(t.due) ? t.due : null }) }; // never trust a link from outside
+let sent = ''; function device(now) { // tells the sender program where this phone is
+  if (!N || !S.in) return; const t = JSON.parse(N.status()).token, k = S.me + t + JSON.stringify(S.prefs); if (!t) return now === 9 ? 0 : setTimeout(device, 5000, (now || 0) + 1);
+  if (k !== sent) { sent = k; DB.device(t, S.prefs).catch(e => { sent = ''; console.warn(e); }); }
+}
+window.onPush = (title, body, d) => { const c = S.in && stack[stack.length - 1].s; if (!(c === 'chat' && d.go === 'chat' && d.room === room)) toast(title + ': ' + body); };
+window.launched = () => { // opened from a notification or a reset link
+  if (!N) return; let d; try { d = JSON.parse(N.launch()); } catch { return; }
+  if (d.reset && !S.in) { resetting = d.reset; render(1); } else if (d.reset) toast('আগে লগ আউট করো, তারপর লিংকে চাপো');
+  if (S.in && d.go && V[d.go]) { if (d.go === 'chat' && d.room) room = d.room; tab(d.go); }
+};
+DB.start(p => {
+  const was = S.in; for (const k in RULE) if (p[k]) p[k] = p[k].map(RULE[k]);
+  Object.assign(S, p); if ('in' in p) { if (!p.in) { stack = [{ s: 'board' }]; sheet = null; } render(1); if (!was || !p.in) launched(); device(); } else refresh();
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && !sheet) render(); });
 render();

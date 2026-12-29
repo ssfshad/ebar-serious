@@ -4,12 +4,23 @@ permissions: { contents: write } # needed to add the APK to Releases
 jobs:
   apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - run: node tests/logic.test.js
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: npm run bundle
+      - run: pip install playwright==1.55.0 && playwright install --with-deps chromium
+      - run: node tests/logic.test.js
+      - run: node tests/worker.test.mjs
+      - run: python3 tests/ui.test.py
+      - name: Access rules, then two users sharing data
+        run: |
+          npx firebase emulators:exec --only firestore --project ebar-serious "node tests/rules.test.mjs"
+          npx firebase emulators:exec --only auth,firestore --project ebar-serious "python3 tests/e2e.py"
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.9 }
       - run: gradle assembleDebug --no-daemon
@@ -19,7 +30,7 @@ jobs:
           T=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
           $T/aapt2 dump badging Ebar-Serious-test.apk | grep "package: name='bd.ami.ebarserious'"
           $T/apksigner verify Ebar-Serious-test.apk
-          $T/aapt2 dump xmltree --file AndroidManifest.xml Ebar-Serious-test.apk | grep -q bd.ami.ebarserious.Push
+          unzip -l Ebar-Serious-test.apk | grep assets/db.js
       - name: Put the APK on the Releases page
         env: { GH_TOKEN: "${{ github.token }}" }
         run: gh release create test-${{ github.run_number }} Ebar-Serious-test.apk --prerelease --title "Test ${{ github.run_number }}" --notes "Test build. Tap the .apk file to download."

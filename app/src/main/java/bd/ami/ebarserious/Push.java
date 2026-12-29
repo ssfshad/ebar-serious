@@ -3,6 +3,7 @@ package bd.ami.ebarserious;
 import android.content.Context;
 import com.google.android.gms.tasks.*;
 import com.google.firebase.messaging.*;
+import org.json.JSONObject;
 
 /** Receives notifications sent through Google. With the app closed, Android shows them by itself. */
 public class Push extends FirebaseMessagingService {
@@ -21,6 +22,9 @@ public class Push extends FirebaseMessagingService {
 
     @Override public void onMessageReceived(RemoteMessage m) { // the app is open
         RemoteMessage.Notification n = m.getNotification();
-        if (n != null) Notes.later(this, String.valueOf(n.getTitle()), String.valueOf(n.getBody()), true, 0);
+        if (n == null) return;
+        MainActivity a = MainActivity.open;
+        if (a != null) a.push(String.valueOf(n.getTitle()), String.valueOf(n.getBody()), new JSONObject(m.getData()));
+        else Notes.later(this, String.valueOf(n.getTitle()), String.valueOf(n.getBody()), !"quiet".equals(n.getChannelId()), 0);
     }
 }

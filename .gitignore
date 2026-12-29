@@ -4,3 +4,8 @@ local.properties
 *.apk
 *service-account*.json
 *adminsdk*.json
+node_modules/
+tests/both.js
+app/src/main/assets/db.js
+.firebase/
+*.log

@@ -1,36 +1,49 @@
 import sys,os
 from playwright.sync_api import sync_playwright as sp
+import http.server,threading,functools
+T=os.path.dirname(os.path.abspath(__file__));A=os.path.join(T,'../app/src/main/assets')
+class H(http.server.SimpleHTTPRequestHandler):
+    def log_message(s,*a):pass
+    def translate_path(s,p):
+        p=p.split('?')[0].strip('/')
+        return os.path.join(T,'both.js') if p=='db.js' else os.path.join(A,p)
+open(T+'/both.js','w').write(open(A+'/logic.js').read().replace('const L =','var L0 =').split('if (typeof module')[0]+open(T+'/seed.js').read()+open(T+'/fakedb.js').read())
+srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),H);threading.Thread(target=srv.serve_forever,daemon=True).start()
 O='/tmp/shots/';import os;os.makedirs(O,exist_ok=True)
 with sp() as p:
     b=p.chromium.launch();c=b.new_context(viewport={'width':390,'height':844},device_scale_factor=1.5,timezone_id='Asia/Dhaka',has_touch=True)
     g=c.new_page();E=[];g.on('pageerror',lambda e:E.append(str(e)));g.on('console',lambda m:m.type=='error' and E.append(m.text))
-    U='file://'+os.path.abspath(os.path.join(os.path.dirname(__file__),'../app/src/main/assets/index.html'));g.goto(U);g.wait_for_timeout(300)
+    U=f'http://127.0.0.1:{srv.server_port}/index.html';g.goto(U);g.wait_for_timeout(300)
     sh=lambda n:(g.wait_for_timeout(120),g.screenshot(path=O+n+'.png'))
     ov=lambda w:E.append(f'overflow {w}') if g.evaluate("[...document.querySelectorAll('#app,#app main,.sh')].some(e=>e.scrollWidth>e.clientWidth+1)") else None
     t=lambda s:g.locator(s).first.click()
-    sh('login');t('button.p');assert g.inner_text('#a-n-e');g.fill('#a-n','শিহান');t('button.p');sh('board');ov('board')
+    sh('login');ov('login');t('button.p');assert g.inner_text('#a-n-e');g.fill('#a-n','শিহান');t('button.p');assert g.inner_text('#a-p-e');g.fill('#a-p','wrong!');t('button.p');g.wait_for_timeout(60);assert 'ভুল' in g.inner_text('#a-e')
+    t('[data-a=resetform]');sh('resetform');g.fill('#a-r','bad');g.fill('#a-p','secret1');t('button.p');g.wait_for_timeout(60);assert 'পুরোনো' in g.inner_text('#a-e');t('[data-a=resetform]')
+    g.fill('#a-n','শিহান');g.fill('#a-p','secret1');g.fill('#a-c','new');t('button.p');g.wait_for_timeout(150);sh('made');assert 'abcd2345' in g.inner_text('.sh');t('.sh .btn');sh('board');ov('board')
     txt=g.inner_text('#app');assert '৫ ঘণ্টা পিছিয়ে' in txt,txt
-    t('button:has-text("Writing Task 1")');sh('panel');ov('panel');t('.sh [data-a=start]');assert 'লগ দাও' in g.inner_text('.sh');assert g.evaluate('goBack()')
+    t('button:has-text("Writing Task 1")');sh('panel');ov('panel');t('.sh [data-a=start]');g.wait_for_timeout(80);t('[data-a=close]') if g.locator('.sh [data-a=start]').count() else None;assert 'লগ দাও' in g.inner_text('.sh');assert g.evaluate('goBack()')
     t('[data-a=person][data-v=r]');sh('person');ov('person');t('[data-a=poke]');assert 'রাফিকে' in g.inner_text('#toast');t('[data-a=poke]');assert '৬০ মিনিট' in g.inner_text('#toast');t('[data-a=dm]');sh('dm')
     t('[data-v=tasks]');sh('tasks');ov('tasks');t('[data-a=newtask]');t('form .btn.p');assert g.inner_text('#t-name-e')
-    g.fill('#t-name','<img src=x onerror=alert(1)> Section 4');g.fill('#t-link','javascript:alert(1)');g.fill('#t-h','২.৫');t('form .btn.p');assert g.inner_text('#t-link-e');g.fill('#t-link','example.com/a');sh('newtask');t('form .btn.p')
+    g.fill('#t-name','<img src=x onerror=alert(1)> Section 4');g.fill('#t-link','javascript:alert(1)');g.fill('#t-h','২.৫');t('form .btn.p');assert g.inner_text('#t-link-e');g.fill('#t-link','example.com/a');sh('newtask');t('form .btn.p');g.wait_for_timeout(80)
     assert g.locator('main img').count()==0;assert 'বাকি ৬টি' in g.inner_text('#app')
     t('[data-a=logtask][data-v=T7]');g.fill('#l-h','১.৫');a=g.inner_text('#xp');assert '+২৪' in a,a;g.fill('#l-key','বানান');a=g.inner_text('#xp');assert '+২৮' in a,a;sh('log');ov('log');t('form .btn.p');sh('gain');assert '+২৮' in g.inner_text('.sh');t('.sh .btn')
-    assert '৩ ঘণ্টা পিছিয়ে' in g.inner_text('#app');g.reload();assert '৩ ঘণ্টা পিছিয়ে' in g.inner_text('#app')
-    t('[data-a=person][data-v=me]');sh('mine');t('[data-a=editlog]');assert g.input_value('#l-h')=='১.৫',g.input_value('#l-h');assert g.evaluate('goBack()');t('[data-a=ask]');t('[data-a=del]');assert g.evaluate('goBack()');assert '৫ ঘণ্টা পিছিয়ে' in g.inner_text('#app')
-    t('[data-v=notice]');g.fill('#notice','কেমন চলছে @রা');sh('mention');t('#sug button');assert g.input_value('#notice').endswith('@রাফি ');t('.comp .btn');sh('notice');ov('notice')
-    t('[data-v=chat]');g.fill('#chat','আসছি');t('.comp .btn');sh('chat');ov('chat')
-    t('[data-v=board]');t('[data-a=goal]');g.check('#g-on');sh('goal');t('.sh .btn.p');assert '/ ১৫' in g.inner_text('#app');sh('board2')
+    assert '৩ ঘণ্টা পিছিয়ে' in g.inner_text('#app');g.reload();g.wait_for_timeout(200);assert '৩ ঘণ্টা পিছিয়ে' in g.inner_text('#app')
+    t('[data-a=person][data-v=me]');sh('mine');t('[data-a=editlog]');assert g.input_value('#l-h')=='১.৫',g.input_value('#l-h');assert g.evaluate('goBack()');t('[data-a=ask]');t('[data-a=del]');g.wait_for_timeout(80);assert g.evaluate('goBack()');assert '৫ ঘণ্টা পিছিয়ে' in g.inner_text('#app')
+    t('[data-v=notice]');g.fill('#notice','কেমন চলছে @রা');sh('mention');t('#sug button');assert g.input_value('#notice').endswith('@রাফি ');t('.comp .btn');g.wait_for_timeout(80);assert g.input_value('#notice')=='';sh('notice');ov('notice')
+    t('[data-v=chat]');g.fill('#chat','আসছি');t('.comp .btn');g.wait_for_timeout(80);g.fill('#chat','আধা লেখা');g.evaluate("DB.incoming('chats',{id:'zz',room:'group',p:'t',at:Date.now(),text:'<b>নতুন</b>'})");g.wait_for_timeout(80);assert g.input_value('#chat')=='আধা লেখা' and '<b>নতুন</b>' in g.inner_text('#msgs') and g.evaluate("document.activeElement.id")=='chat';sh('chat');ov('chat')
+    t('[data-v=board]');t('[data-a=goal]');g.check('#g-on');sh('goal');t('.sh .btn.p');g.wait_for_timeout(80);assert '/ ১৫' in g.inner_text('#app');sh('board2')
     t('[data-v=settings]');sh('settings');ov('settings');t('[data-k=poke][data-v="2"]');t('[data-a=test]');assert 'বন্ধ' in g.inner_text('#toast')
-    assert 'ব্যাটারি সীমা' not in g.inner_text('#app')
+    assert 'ব্যাটারি সীমা' not in g.inner_text('#app') and 'abcd2345' in g.inner_text('#app')
     q=c.new_page();q.on('pageerror',lambda e:E.append(str(e)))
-    q.add_init_script("window.C=[];window.Native={notify(...a){C.push(a)},allow(){},battery(){C.push('battery')},autostart(){C.push('auto')},settings(){},status(){return JSON.stringify({phone:'Xiaomi X',version:'0.3-demo',notes:true,loud:4,free:false,limited:true,exact:true,due:Date.now()-60000,got:0})}}")
-    q.goto(U);q.click('[data-v=settings]');q.locator('[data-v=battery]').scroll_into_view_if_needed();z=q.inner_text('#app');assert 'ফোন আটকে দিয়েছে' in z and 'Xiaomi X' in z
+    q.add_init_script("window.C=[];window.Native={notify(...a){C.push(a)},allow(){},battery(){C.push('battery')},autostart(){C.push('auto')},settings(){},share(x){window.SHARED=x},launch(){return JSON.stringify(window.LAUNCH||{})},status(){return JSON.stringify({token:'TOK',phone:'Xiaomi X',version:'0.3-demo',notes:true,loud:4,free:false,limited:true,exact:true,due:Date.now()-60000,got:0})}}")
+    q.goto(U);q.wait_for_timeout(200);q.fill('#a-n','শিহান');q.fill('#a-p','secret1');q.click('button.p');q.wait_for_timeout(150);assert q.evaluate('DEV[0]')=='TOK';q.click('[data-v=settings]');q.locator('[data-v=battery]').scroll_into_view_if_needed();z=q.inner_text('#app');assert 'ফোন আটকে দিয়েছে' in z and 'Xiaomi X' in z
     q.click('[data-v=battery]');q.click('[data-v=autostart]');q.select_option('#test','msg');q.click('[data-a=test]');assert q.evaluate('C.length')==3 and q.evaluate('C[2][3]')==5000,q.evaluate('C')
-    q.locator('main').evaluate('e=>e.scrollTop=9999');q.wait_for_timeout(150);q.screenshot(path=O+'phone.png');q.close()
+    q.locator('main').evaluate('e=>e.scrollTop=9999');q.wait_for_timeout(150);q.screenshot(path=O+'phone.png');q.evaluate('goBack()')
+    q.click('[data-a=person][data-v=i]');q.locator('[data-a=reset]').click();q.wait_for_timeout(50);q.screenshot(path=O+'askreset.png');q.click('[data-a=del]');q.wait_for_timeout(80);q.click('[data-a=share]');assert 'ইমরানের' in q.evaluate('SHARED') and 'c'*32 in q.evaluate('SHARED'),q.evaluate('SHARED')
+    q.evaluate("onPush('নাদিয়া','হাই',{go:'chat',room:'n'})");assert 'হাই' in q.inner_text('#toast');q.evaluate("LAUNCH={go:'chat',room:'n'};launched()");assert q.get_attribute('[data-a=room][data-v=n]','aria-pressed')=='true';q.close()
     g.set_viewport_size({'width':320,'height':640});
     for v in ['tasks','log','notice','chat','board']:
         while g.evaluate('goBack()'):pass
         t(f'nav [data-v={v}]');ov('320 '+v)
     sh('small');assert g.evaluate("(()=>{while(goBack());return goBack()})()")==False
-    print('errors',E);b.close()
+    print('errors',E);b.close();sys.exit(bool(E))

@@ -12,6 +12,6 @@ s=S();s.logs=[lg('a',null,29,'2027-01-01')];a.equal(L.xp(s,'a'),0);s.logs.push(l
 s=S();for(let i=0;i<14;i++)s.logs.push(lg('a','1',10,L.add('2026-12-25',i)));a.equal(L.xp(s,'a'),60);a.equal(L.streak(s,'a','2027-01-08'),14);a.equal(L.streak(s,'a','2027-01-09'),0);
 a.equal(L.weekStart('2026-12-30'),'2026-12-26');a.equal(L.weekStart('2026-12-26'),'2026-12-26');a.equal(L.weekStart('2027-01-01'),'2026-12-26');
 a.equal(L.num('১.৫'),1.5);a.equal(L.num('2'),2);a(isNaN(L.num('abc')));a(isNaN(L.num('')));a.equal(L.level(0),1);a.equal(L.level(100),2);
-eval(require('fs').readFileSync(__dirname+'/../app/src/main/assets/seed.js','utf8')+';globalThis.seed=seed');const T=L.ds(new Date());
+eval(require('fs').readFileSync(__dirname+'/seed.js','utf8')+';globalThis.seed=seed');const T=L.ds(new Date());
 const d=seed();for(const p of L.rank(d))console.log(p.name,L.pct(d,p.id)+'%',L.xp(d,p.id)+'xp','lv'+L.level(L.xp(d,p.id)),L.weekMin(d,p.id,T)+'m','late',L.late(d,p.id,T).length,'streak',L.streak(d,p.id,T));
 const q=L.gap(d,'me');console.log('gap',q.p.name,q.tasks.length,q.h);console.log('ALL OK');

@@ -1,0 +1,32 @@
+import assert from 'node:assert'; import { readFileSync } from 'node:fs'; import { generateKeyPairSync, createSign } from 'node:crypto';
+const src = readFileSync(new URL('../worker/worker.js', import.meta.url)), W = (await import('data:text/javascript;base64,' + src.toString('base64'))).default;
+const login = generateKeyPairSync('rsa', { modulusLength: 2048 }), svc = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const env = { SERVICE_ACCOUNT: JSON.stringify({ client_email: 'x@y', private_key: svc.privateKey.export({ type: 'pkcs8', format: 'pem' }) }) };
+const f = v => typeof v === 'string' ? { stringValue: v } : typeof v === 'boolean' ? { booleanValue: v } : v === null ? { nullValue: null } : v instanceof Date ? { timestampValue: v.toISOString() } : typeof v === 'object' ? { mapValue: { fields: enc(v) } } : { integerValue: String(v) }, enc = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v)]));
+const now = new Date(), R = 'projects/ebar-serious/databases/(default)/documents/', prefs = { poke: 0, msg: 0, mention: 0, task: 0, notice: 1, due: 0, done: 1, log: 2 };
+const tomorrow = new Date(Date.now() + 6 * 36e5 + 864e5).toISOString().slice(0, 10);
+const D = { 'members/a': { name: 'রাফি', uid: 'ua' }, 'members/b': { name: 'নাদিয়া', uid: 'ub' }, 'members/c': { name: 'ইমরান', uid: 'uc' }, 'devices/1': { m: 'a', token: 'TA', prefs }, 'devices/2': { m: 'b', token: 'TB', prefs }, 'devices/3': { m: 'c', token: 'TC', prefs },
+  'tasks/T1': { name: 'Writing', h: 2, by: 'a', due: tomorrow, u: now }, 'logs/L1': { p: 'a', task: 'T1', min: 90, done: true, u: now }, 'logs/L2': { p: 'a', task: null, min: 30, done: false, u: now }, 'notices/N1': { p: 'a', text: '@নাদিয়া দেখো', u: now }, 'notices/OLD': { p: 'a', text: 'x', u: new Date(Date.now() - 7e6) }, 'notices/B': { p: 'b', text: 'hi', u: now },
+  'rooms/group/msgs/M1': { p: 'a', text: 'হাই', u: now }, 'rooms/a_b/msgs/P1': { p: 'a', text: 'পড়তে বসো!', poke: true, u: now }, 'rooms/b_c/msgs/X': { p: 'b', text: 'secret', u: now } };
+let sent = [], gone = [], dead = '';
+globalThis.fetch = async (u, o = {}) => { u = String(u); const J = (x, status = 200) => new Response(JSON.stringify(x), { status });
+  if (u.includes('/jwk/')) return J({ keys: [{ ...login.publicKey.export({ format: 'jwk' }), kid: 'k', alg: 'RS256' }] });
+  if (u.includes('oauth2')) return J({ access_token: 'AT' }); assert.equal(o.headers.Authorization, 'Bearer AT');
+  if (u.includes('fcm')) { const m = JSON.parse(o.body).message; if (m.token === dead) return J({}, 404); sent.push([m.token, m.android.notification.channel_id, m.notification.title, m.notification.body, m.data.go, m.data.room]); return J({}); }
+  if (u.endsWith(':runQuery')) { const q = JSON.parse(o.body).structuredQuery, w = q.where?.fieldFilter; return J([{ readTime: 'x' }, ...Object.entries(D).filter(([k, v]) => k.startsWith(q.from[0].collectionId + '/') && (!w || v[w.field.fieldPath] === w.value.stringValue)).map(([k, v]) => ({ document: { name: R + k, fields: enc(v) } }))]); }
+  const k = u.split('/documents/')[1]; if (o.method === 'DELETE') { gone.push(k); return J({}); } return D[k] ? J({ name: R + k, fields: enc(D[k]) }) : J({}, 404); };
+const jwt = (c = {}, key = login.privateKey) => { const b = x => Buffer.from(JSON.stringify(x)).toString('base64url'), s = b({ alg: 'RS256', kid: 'k' }) + '.' + b({ aud: 'ebar-serious', iss: 'https://securetoken.google.com/ebar-serious', exp: Date.now() / 1e3 + 999, sub: 'ua', email: 'a.v@ebar-serious.firebaseapp.com', ...c }); return s + '.' + createSign('RSA-SHA256').update(s).sign(key).toString('base64url'); };
+const go = async (q, t = jwt()) => { sent = []; const r = await W.fetch(new Request('https://w/send', { method: 'POST', headers: { Authorization: 'Bearer ' + t }, body: JSON.stringify(q) }), env); return r.status; };
+assert.equal(await go({ t: 'msg', room: 'group', id: 'M1' }), 200); assert.deepEqual(sent.map(x => x[0]), ['TB', 'TC']); assert.equal(sent[0][1], 'loud');
+await go({ t: 'msg', room: 'a_b', id: 'P1' }); assert.deepEqual(sent, [['TB', 'loud', 'রাফি তোমাকে খোঁচা দিয়েছে', 'পড়তে বসো!', 'chat', 'a']]);
+await go({ t: 'msg', room: 'b_c', id: 'X' }); assert.equal(sent.length, 0, 'not in that room');
+await go({ t: 'log', id: 'L1', lv: 3 }); assert.equal(sent[0][1], 'quiet'); assert.equal(sent[0][3], 'Writing, ১ ঘণ্টা ৩০ মিনিট। লেভেল ৩!');
+await go({ t: 'log', id: 'L2' }); assert.equal(sent.length, 0, 'turned off');
+await go({ t: 'notice', id: 'N1' }); assert.deepEqual(sent.map(x => [x[0], x[1]]), [['TB', 'loud'], ['TC', 'quiet']]);
+await go({ t: 'notice', id: 'OLD' }); assert.equal(sent.length, 0); await go({ t: 'notice', id: 'B' }); assert.equal(sent.length, 0, "someone else's");
+await go({ t: 'task', id: 'T1' }); assert.equal(sent[0][3], 'Writing, ২ ঘণ্টা');
+dead = 'TB'; await go({ t: 'task', id: 'T1' }); assert.deepEqual(gone, ['devices/2']); dead = '';
+assert.equal(await go({ t: 'task', id: 'T1' }, jwt({}, svc.privateKey)), 401, 'forged'); assert.equal(await go({}, jwt({ exp: 1 })), 401); assert.equal(await go({}, jwt({ aud: 'other' })), 401); assert.equal(await go({}, 'junk'), 401);
+assert.equal(await go({}, jwt({ sub: 'old' })), 403, 'login replaced by a reset'); assert.equal(await go({}, jwt({ email: 'zz.v@x' })), 403);
+sent = []; await W.scheduled({}, env); assert.deepEqual(sent.map(x => x[0]), ['TB', 'TC'], 'a has finished');
+const h = await (await W.fetch(new Request('https://w/r'), env)).text(); assert(h.includes('{32}\\.[a-z0-9]{28}')); console.log('worker OK');
