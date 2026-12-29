@@ -24,7 +24,7 @@ with sp() as p:
     y.reload();see(y,'IELTS');see(y,'১০০%');print('stays signed in')
     x.click('[data-a=person]:has-text("রাফি")');x.click('[data-a=reset]');x.click('[data-a=del]');see(x,'রিসেট লিংক তৈরি','#sheet');x.click('[data-a=share]');rc=x.evaluate('SHARED').split(': ')[-1];x.click('[data-a=close]')
     z=phone();z.click('[data-a=resetform]');z.fill('#a-r',rc);z.fill('#a-p','newpass');z.click('form .btn');see(z,'রাফি (তুমি)');see(z,'১০০%');print('reset works, progress kept')
-    y.reload();see(y,'পাসওয়ার্ড বদলানো হয়েছে');enter(y,'রাফি','secret2');see(y,'পাসওয়ার্ড ভুল');enter(y,'রাফি','newpass');see(y,'রাফি (তুমি)');print('old login closed')
+    see(y,'পাসওয়ার্ড বদলানো হয়েছে');enter(y,'রাফি','secret2');see(y,'পাসওয়ার্ড ভুল');enter(y,'রাফি','newpass');see(y,'রাফি (তুমি)');print('old login closed')
     w=phone();w.click('[data-a=resetform]');w.fill('#a-r',rc);w.fill('#a-p','another');w.click('form .btn');see(w,'আগে ব্যবহার হয়েছে');print('reset code is one-time')
     x.evaluate('goBack()');x.click('[data-v=settings]');x.click('[data-a=backup]');k=x.evaluate('JSON.parse(SAVED)');assert len(k['tasks'])==1 and len(k['logs'])==1 and 'code' not in k;x.click('[data-k=out]');x.click('[data-a=del]');x.wait_for_selector('#a-n');assert not x.evaluate("Object.keys(localStorage).some(k=>k.startsWith('ebar:'))");enter(x,'শিহান','secret1');see(x,'শিহান (তুমি)');see(x,'IELTS');print('log out and back in')
     b.close()
