@@ -24,7 +24,8 @@ class Phone {
             Object nm = c.getSystemService(Context.NOTIFICATION_SERVICE);
             SharedPreferences t = c.getSharedPreferences("test", 0);
             j.put("phone", Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE);
-            j.put("version", c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName);
+            android.content.pm.PackageInfo me = c.getPackageManager().getPackageInfo(c.getPackageName(), 0);
+            j.put("version", me.versionName).put("code", me.versionCode);
             j.put("notes", ask(nm, "areNotificationsEnabled", true));
             j.put("loud", importance(nm, "loud"));
             j.put("free", ((PowerManager) c.getSystemService(Context.POWER_SERVICE)).isIgnoringBatteryOptimizations(c.getPackageName()));

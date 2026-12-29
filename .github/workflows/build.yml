@@ -25,15 +25,26 @@ jobs:
         with: { distribution: temurin, java-version: 21 } # for the Android build
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.9 }
-      - run: gradle assembleDebug --no-daemon
-      - run: cp app/build/outputs/apk/debug/app-debug.apk Ebar-Serious-test.apk
-      - run: npm run site && cd out/site && zip -qr ../../Ebar-Serious-web.zip .
-      - name: Check the APK
+      - name: Build, signed with the permanent key
+        env: { KEYSTORE_B64: "${{ secrets.KEYSTORE_B64 }}", KEYSTORE_PASS: "${{ secrets.KEYSTORE_PASS }}" }
         run: |
+          [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] || { echo "::error::Add the KEYSTORE_B64 and KEYSTORE_PASS secrets first"; gradle assembleRelease --no-daemon; exit 1; }
+          export KEYSTORE_PASS="$(echo "$KEYSTORE_PASS" | tr -d '[:space:]')"
+          echo "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > app/release.jks
+          gradle assembleRelease --no-daemon
+          rm app/release.jks
+      - name: Check the APK and pack the website
+        run: |
+          V=$(grep -oP "versionName '\K[^']+" app/build.gradle); C=$(grep -oP "versionCode \K\d+" app/build.gradle); echo "V=$V" >> $GITHUB_ENV
+          cp app/build/outputs/apk/release/app-release.apk Ebar-Serious-v$V.apk
           T=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
-          $T/aapt2 dump badging Ebar-Serious-test.apk | grep "package: name='bd.ami.ebarserious'"
-          $T/apksigner verify Ebar-Serious-test.apk
-          unzip -l Ebar-Serious-test.apk | grep assets/db.js
-      - name: Put the APK on the Releases page
+          $T/aapt2 dump badging Ebar-Serious-v$V.apk | grep "package: name='bd.ami.ebarserious' versionCode='$C' versionName='$V'"
+          $T/apksigner verify --print-certs Ebar-Serious-v$V.apk | grep -i bb29e1340859aeb0afc0dfa14bd2fb5e0ad9e7a4d5eefdeaf2efde91886fce01
+          unzip -l Ebar-Serious-v$V.apk | grep assets/db.js
+          npm run site
+          cp Ebar-Serious-v$V.apk out/site/Ebar-Serious.apk
+          echo "{\"code\":$C,\"name\":\"$V\"}" > out/site/version.json
+          cd out/site && zip -qr ../../Ebar-Serious-web.zip . && cat version.json
+      - name: Put both on the Releases page
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create test-${{ github.run_number }} Ebar-Serious-test.apk Ebar-Serious-web.zip --prerelease --title "Test ${{ github.run_number }}" --notes "Test build. Tap the .apk file to download."
+        run: gh release create v$V Ebar-Serious-v$V.apk Ebar-Serious-web.zip --title "v$V" --notes "Phone app and website." || gh release upload v$V Ebar-Serious-v$V.apk Ebar-Serious-web.zip --clobber

@@ -9,13 +9,14 @@ android {
         applicationId 'bd.ami.ebarserious'
         minSdk 24
         targetSdk 34
-        versionCode 8
-        versionName '0.8-test'
+        versionCode 10
+        versionName '1.0'
     }
-    signingConfigs {
-        // Test key only. The version for friends gets its own key, kept in GitHub secrets.
-        debug { storeFile file('test.jks'); storePassword 'demo-only'; keyAlias 'a'; keyPassword 'demo-only' }
-    }
+    // The permanent key lives only in GitHub secrets and in the owner's backup.
+    def key = System.getenv('KEYSTORE_PASS')
+    signingConfigs { if (key) release { storeFile file('release.jks'); storePassword key; keyAlias 'ebar'; keyPassword key } }
+    buildTypes { release { minifyEnabled false; if (key) signingConfig signingConfigs.release } }
+    lint { checkReleaseBuilds false }
     compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11 }
 }
 dependencies {

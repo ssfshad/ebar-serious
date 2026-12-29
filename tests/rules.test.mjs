@@ -19,6 +19,7 @@ await yes(updateDoc(doc(B, 'config/group'), { goal: 'IELTS' })); await no(update
 const msg = p => ({ p, at: 1, text: 'hi', u: ts() });
 await yes(setDoc(doc(A, 'rooms/a_b/msgs/m1'), msg('a'))); await yes(getDocs(collection(B, 'rooms/a_b/msgs'))); await no(getDocs(collection(C, 'rooms/a_b/msgs'))); await no(setDoc(doc(C, 'rooms/a_b/msgs/m2'), msg('c'))); await no(setDoc(doc(B, 'rooms/a_b/msgs/m3'), msg('a'))); await no(setDoc(doc(A, 'rooms/a_b/msgs/m1'), msg('a')).then(() => updateDoc(doc(B, 'rooms/a_b/msgs/m1'), { text: 'x', u: ts() })));
 await yes(setDoc(doc(A, 'devices/d1'), { m: 'a', token: 't', prefs: {} })); await no(getDoc(doc(B, 'devices/d1'))); await no(setDoc(doc(B, 'devices/d2'), { m: 'a', token: 't', prefs: {} }));
+await no(setDoc(doc(B, 'rooms/a_b/msgs/m1'), { p: 'a', at: 1, text: '', x: true, u: ts() })); await no(updateDoc(doc(A, 'rooms/a_b/msgs/m1'), { text: 'edited', u: ts() })); await yes(setDoc(doc(A, 'rooms/a_b/msgs/m1'), { p: 'a', at: 1, text: '', x: true, u: ts() }));
 // password reset
 const R = 'r'.repeat(28), R2 = 's'.repeat(28), make = (db, by, m, r, n, notice = true) => { const b = writeBatch(db); b.set(doc(db, 'resets', r), { m, n, at: ts() }); if (notice) b.set(doc(db, 'notices', n), { p: by, sys: 'reset', who: m, text: '', at: 1, u: ts() }); return b.commit(); };
 const use = (db, h, uid, r, v, del = true) => { const b = writeBatch(db); b.update(doc(db, 'members', h), { uid, rid: r, u: ts() }); b.set(doc(db, 'names', h), { v }); if (del) b.delete(doc(db, 'resets', r)); return b.commit(); };

@@ -2,6 +2,7 @@
 build/
 local.properties
 *.apk
+*.jks
 *service-account*.json
 *adminsdk*.json
 node_modules/

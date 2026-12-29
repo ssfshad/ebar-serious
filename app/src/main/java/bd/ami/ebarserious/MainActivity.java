@@ -112,9 +112,6 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void autostart() {
             ui.post(new Runnable() { public void run() { Phone.autostart(MainActivity.this); } });
         }
-        @JavascriptInterface public void copy(final String t) {
-            ui.post(new Runnable() { public void run() { ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("code", t)); } });
-        }
         @JavascriptInterface public void settings() {
             ui.post(new Runnable() { public void run() {
                 startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));

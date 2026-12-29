@@ -12,6 +12,7 @@
     put(c, id, d) { D[c] = [...D[c].filter(x => x.id !== id), { ...d, id }]; setTimeout(show, 20); return ok(); },
     del(c, d) { return DB.put(c, d.id, { ...d, x: true }); },
     say(room, id, d) { D.chats.push({ ...d, id, room }); setTimeout(show, 20); return ok(); },
+    unsay(room, d) { D.chats = D.chats.filter(c => c.id !== d.id); setTimeout(show, 20); return ok(); },
     group(g) { D.goal = { name: g.goal, end: g.end }; D.weekly = { on: g.weekOn, h: g.weekH }; D.drive = g.drive; setTimeout(show, 20); return ok(); },
     async device(t, p) { window.DEV = [t, p]; }, async makeReset() { return { code: 'c'.repeat(32) + '.' + 'r'.repeat(28), notice: 'n' }; }, async logout() { sessionStorage.clear(); location.reload(); },
     incoming(c, d) { D[c].push(d); show(); }

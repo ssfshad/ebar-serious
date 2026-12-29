@@ -66,6 +66,7 @@ service cloud.firestore {
       function inside() { return room == 'group' || me() in room.split('_'); }
       allow read: if member() && inside();
       allow create: if okId(id) && stamped() && owns('p') && member() && inside() && text(d().text, 1000) && d().text.size() > 0;
+      allow update: if stamped() && owns('p') && member() && inside() && d().x == true && d().text == ''; // take back your own message
     }
     match /devices/{id} {
       allow create, update: if member() && d().m == me() && text(d().token, 400);

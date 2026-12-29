@@ -4,10 +4,10 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0)
 const { bn, num } = L, today = () => L.ds(new Date());
 // Shared things come from DB (Firebase). Only these three stay on this phone alone:
 const N = window.Native; // the Android side; missing in a normal browser
-const LOCAL = { prefs: { poke: 0, msg: 0, mention: 0, task: 0, notice: 0, due: 0, done: 1, log: 1, at: 19, days: [1] }, seenNotice: 0, seenChat: {} };
+const LOCAL = { prefs: { poke: 0, msg: 0, mention: 0, task: 0, notice: 0, due: 0, done: 1, log: 1, at: 19, days: [1] }, seenNotice: 0, seenChat: {}, setup: false };
 let S = { ready: false, in: false, me: null, people: [], goal: { name: '', end: '' }, weekly: { on: false, h: 15 }, drive: '', code: '', tasks: [], logs: [], starts: [], notices: [], chats: [], ...LOCAL };
 try { const o = JSON.parse(localStorage.getItem(KEY)); Object.assign(S, o, { prefs: { ...LOCAL.prefs, ...o.prefs } }); } catch { }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ prefs: S.prefs, seenNotice: S.seenNotice, seenChat: S.seenChat })); } catch { } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ prefs: S.prefs, seenNotice: S.seenNotice, seenChat: S.seenChat, setup: S.setup })); } catch { } };
 // Shows a change at once and sends it. If the server refuses it, DB puts the old value back.
 const send = (promise, note) => { promise.then(() => note && push(note)).catch(e => { console.warn(e); toast(e.code === 'permission-denied' ? 'সেভ হয়নি, অনুমতি নেই' : 'সেভ হয়নি, আবার চেষ্টা করো'); }); };
 async function push(note) { // asks the sender program to notify the others
@@ -50,12 +50,17 @@ const frac = (p, t) => Math.max(12, Math.min(92, Math.round(L.minsOn(S, p, t.id)
 const now = p => { const g = S.tasks.filter(t => L.isGoing(S, p, t.id)); const last = t => Math.max(0, ...S.logs.filter(l => l.p === p && l.task === t.id).map(l => l.at), ...S.starts.filter(s => s.p === p && s.task === t.id).map(s => s.at)); return g.sort((a, b) => last(b) - last(a))[0]; };
 const lastLog = p => [...L.logsOf(S, p)].sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at)[0];
 
+let fresh = '', asked = 0; // name of a newer version, if there is one
+async function news() {
+  if (!N || !APP_URL || Date.now() - asked < 36e5) return; asked = Date.now();
+  try { const v = await (await fetch(APP_URL + '/version.json', { cache: 'no-store' })).json(), s = JSON.parse(N.status()); if (Number.isInteger(v.code) && v.code > s.code) { fresh = String(v.name).slice(0, 10); refresh(); } } catch { }
+}
 const V = {};
 V.board = () => {
   const m = S.goal, td = today(), show = S.tasks.slice(-15), g = L.gap(S, S.me);
   const goal = m.end ? (m.end >= td ? `${dm(m.end)}, আর ${bn(L.diff(td, m.end))} দিন` : `${dm(m.end)} পার হয়ে গেছে`) : 'শেষ সীমা ঠিক হয়নি';
   return `<header><button class="f1 tap" data-a="goal"><span style="display:block;font-size:26px;line-height:1.25;font-weight:700">${esc(m.name || 'লক্ষ্য ঠিক করো')}</span><span class="g">${goal}</span></button>${drive()}<button class="btn i" data-a="go" data-v="settings" aria-label="নোটিফিকেশন সেটিংস">${I(BELL)}</button></header>
-  <main><p class="g" style="font-size:14px">${S.tasks.length > 15 ? `মোট ${bn(S.tasks.length)}টি টাস্কের শেষ ১৫টি নিচে।` : `মোট ${bn(S.tasks.length)}টি টাস্ক।`} ব্লক যত চওড়া, টাস্ক তত বড়। আধা ভরা মানে চলছে।</p>
+  <main>${fresh ? `<a class="btn p w" href="${APP_URL}/get" target="_blank" rel="noopener" style="margin-bottom:12px">নতুন ভার্সন ${bn(esc(fresh))} নামাও</a>` : ''}<p class="g" style="font-size:14px">${S.tasks.length > 15 ? `মোট ${bn(S.tasks.length)}টি টাস্কের শেষ ১৫টি নিচে।` : `মোট ${bn(S.tasks.length)}টি টাস্ক।`} ব্লক যত চওড়া, টাস্ক তত বড়। আধা ভরা মানে চলছে।</p>
   ${S.tasks.length ? '' : `<button class="btn p w" data-a="newtask" style="margin-top:14px">প্রথম টাস্ক যোগ করো</button>`}
   ${L.rank(S).map(p => {
     const c = col(p.id), n = now(p.id), l = lastLog(p.id), lt = L.late(S, p.id, td), x = L.xp(S, p.id), wk = L.weekMin(S, p.id, td), me = isMe(p.id), tk = n || (l && l.task && T(l.task));
@@ -136,7 +141,7 @@ V.notice = () => {
 V.chat = () => {
   const list = S.chats.filter(c => c.room === room).sort((a, b) => a.at - b.at);
   return head('চ্যাট') + `<div class="chips tabs">${[['group', 'গ্রুপ'], ...S.people.filter(p => !isMe(p.id)).map(p => [p.id, esc(p.name)])].map(([k, t]) => `<button data-a="room" data-v="${k}" aria-pressed="${k === room}">${k === 'group' ? '' : sq(k)}${t}${k !== room && newChat(k) ? '<span class="sq" style="border-radius:50%;width:9px;height:9px;background:var(--red)" aria-label="নতুন"></span>' : ''}</button>`).join('')}</div>
-  <main id="msgs" style="padding-top:16px">${list.map(c => c.poke ? `<div class="poke">${isMe(c.p) ? `তুমি ${esc(P(c.room).name)}কে খোঁচা দিয়েছ` : `${esc(P(c.p).name)} তোমাকে খোঁচা দিয়েছে`}<div class="g" style="font-size:16px;font-weight:400">${esc(c.text)} ${when(c.at)}</div></div>` : `<div class="msg ${isMe(c.p) ? 'me' : ''}">${isMe(c.p) ? '' : `<div class="row b s" style="gap:6px">${sq(c.p)}${esc(P(c.p).name)}</div>`}<div class="bub">${ment(c.text)}</div><div class="tm">${when(c.at)}</div></div>`).join('') || '<p class="g">এখনো কোনো মেসেজ নেই।</p>'}</main>
+  <main id="msgs" style="padding-top:16px">${list.map(c => c.poke ? `<div class="poke">${isMe(c.p) ? `তুমি ${esc(P(c.room).name)}কে খোঁচা দিয়েছ` : `${esc(P(c.p).name)} তোমাকে খোঁচা দিয়েছে`}<div class="g" style="font-size:16px;font-weight:400">${esc(c.text)} ${when(c.at)}</div></div>` : `<div class="msg ${isMe(c.p) ? 'me' : ''}">${isMe(c.p) ? '' : `<div class="row b s" style="gap:6px">${sq(c.p)}${esc(P(c.p).name)}</div>`}<div class="bub">${ment(c.text)}</div><div class="tm">${when(c.at)}${isMe(c.p) ? `<button data-a="ask" data-k="chat" data-v="${c.id}" style="padding:8px 0 8px 12px;text-decoration:underline">মুছো</button>` : ''}</div></div>`).join('') || '<p class="g">এখনো কোনো মেসেজ নেই।</p>'}</main>
   ${room === 'group' ? '' : `<div style="flex:none;padding:0 20px 10px"><button class="btn m w" data-a="poke" data-v="${room}">খোঁচা দাও</button></div>`}${comp('chat', 'মেসেজ লেখো')}` + nav('chat');
 };
 
@@ -148,7 +153,7 @@ function phone() { // what on this phone can block notifications
   return `<div class="item" style="padding:16px 0"><h2 class="big" style="margin-bottom:8px">অ্যাপ বন্ধ থাকলে নোটিফিকেশন আসে না?</h2>
   ${last}${line(s.notes, 'নোটিফিকেশনের অনুমতি', 'আছে', 'নেই')}${line(s.loud === -1 || s.loud >= 3, 'শব্দের অনুমতি', 'আছে', 'নেই')}${line(!s.limited, 'পেছনে চলার অনুমতি', 'আছে', 'নেই')}${line(s.exact, 'সময়মতো চালু হওয়া', 'পারবে', 'পারবে না')}${line(s.free, 'ব্যাটারি সীমা', 'নেই', 'আছে')}
   <button class="btn p w" data-a="native" data-v="battery" style="margin-top:6px">১. ব্যাটারি সীমা তুলে দাও</button><button class="btn w" data-a="native" data-v="autostart" style="margin-top:10px">২. অটোস্টার্ট চালু করো</button><button class="btn w" data-a="native" data-v="settings" style="margin-top:10px">৩. অ্যাপের সব সেটিংস</button>
-  ${s.token === undefined ? '' : `<h2 class="big" style="margin:20px 0 4px">ইন্টারনেট থেকে নোটিফিকেশন</h2>${s.token ? `<p class="g">এই ফোনের কোড তৈরি আছে।</p><button class="btn w" data-a="copy" style="margin-top:10px">ফোনের কোড কপি করো</button>` : `<p class="red">কোড এখনো তৈরি হয়নি। ইন্টারনেট চালু করে অ্যাপটা আবার খোলো।</p><p class="g s">${esc(s.pushError)}</p>`}`}
+  ${s.token ? '' : `<p class="red b s" style="margin-top:12px">এই ফোন এখনো নোটিফিকেশনের জন্য তৈরি হয়নি। ইন্টারনেট চালু করে অ্যাপটা আবার খোলো।</p><p class="g s">${esc(s.pushError)}</p>`}
   <p class="g s" style="margin-top:10px">${esc(s.phone)}<br>ভার্সন ${esc(s.version)}</p></div>`;
 }
 const phoneSettings = () => `<p class="g" style="margin-bottom:14px">কোনটায় শব্দ হবে তুমি ঠিক করো। এটা শুধু তোমার ফোনের জন্য।</p>
@@ -160,7 +165,7 @@ const phoneSettings = () => `<p class="g" style="margin-bottom:14px">কোন�
   <div class="item" style="padding:16px 0"><label for="test">পরীক্ষা করে দেখো</label><select id="test">${PR.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select><button class="btn w" data-a="test" style="margin-top:10px">৫ সেকেন্ড পরে পাঠাও</button><p class="g s" style="margin-top:6px">চেপে অ্যাপ থেকে বেরিয়ে যাও, তাহলে আসল নোটিফিকেশনের মতো দেখবে।</p></div>
   ${phone()}`;
 V.settings = () => head(N ? 'নোটিফিকেশন' : 'সেটিংস', '', 1) + `<main>${N ? phoneSettings() : '<p class="g" style="margin-bottom:14px">নোটিফিকেশন শুধু ফোনের অ্যাপে আসে। কোনটায় শব্দ হবে আর ডেডলাইন কখন মনে করাবে, সেগুলো ফোনে ঠিক করো।</p>'}
-  <div class="item" style="padding:16px 0"><b class="big">বন্ধুকে যোগ করো</b><p class="g">এই গ্রুপ কোডটা শুধু নতুন কেউ যোগ দিলে লাগবে।</p><div style="font-size:30px;font-weight:700;letter-spacing:2px;margin:6px 0">${esc(S.code)}</div><button class="btn w" data-a="invite">কোডটা পাঠাও</button></div>
+  <div class="item" style="padding:16px 0"><b class="big">বন্ধুকে যোগ করো</b><p class="g">অ্যাপের লিংক আর এই গ্রুপ কোড একসাথে পাঠাও। কোডটা শুধু প্রথমবার লাগবে।</p><div style="font-size:30px;font-weight:700;letter-spacing:2px;margin:6px 0">${esc(S.code)}</div><button class="btn w" data-a="invite">লিংক আর কোড পাঠাও</button></div>
   <div class="item" style="padding:16px 0"><b class="big">গ্রুপের তথ্যের কপি</b><p class="g">মাসে একবার রেখে দাও। তোমার নিজের মেসেজও এতে থাকবে।</p><button class="btn w" data-a="backup" style="margin-top:10px">কপি সেভ করো</button></div>
   <div class="item"><button class="link" data-a="ask" data-k="out">লগ আউট</button></div></main>`;
 
@@ -192,8 +197,16 @@ SH.panel = ({ id, p }) => {
 };
 SH.goal = () => `<div class="row sp" style="margin-bottom:12px"><h1 style="font-size:24px">গ্রুপের লক্ষ্য</h1><button class="btn i" data-a="close" aria-label="বন্ধ করো">${I('M6 6l12 12M18 6L6 18', 20, 2)}</button></div><form data-f="goal">${F('g-n', 'লক্ষ্যের নাম', S.goal.name, 'যেমন: IELTS', 'maxlength="30"')}${F('g-e', 'শেষ দিন', S.goal.end, '', 'type="date"', 'ফাঁকা রাখলে কোনো শেষ সীমা থাকবে না।')}
   <label class="check"><input type="checkbox" id="g-on" ${S.weekly.on ? 'checked' : ''}>সাপ্তাহিক ঘণ্টার লক্ষ্য</label>${F('g-h', 'সপ্তাহে কত ঘণ্টা', bn(S.weekly.h), '', 'inputmode="decimal"')}${F('g-d', 'গ্রুপের ড্রাইভ লিংক', S.drive, 'https://drive.google.com/...', 'inputmode="url"')}<button class="btn p">সবার জন্য সেভ করো</button></form>`;
-SH.ask = ({ k, v }) => `<h1 style="font-size:24px">${{ log: 'লগটা মুছবে?', notice: 'নোটিশটা মুছবে?', task: 'টাস্কটা মুছবে?', out: 'লগ আউট করবে?', reset: 'রিসেট লিংক বানাবে?' }[k]}</h1><p style="margin:6px 0 18px">${{ log: 'এর ঘণ্টা আর XP চলে যাবে।', notice: 'সবার বোর্ড থেকে চলে যাবে।', task: 'এই টাস্কের XP সবার কাছ থেকে চলে যাবে। পড়ার ঘণ্টা থাকবে।', out: 'আবার ঢুকতে নাম আর পাসওয়ার্ড লাগবে।', reset: 'লিংকটা পেলে যে কেউ এই নামে ঢুকতে পারবে, তাই শুধু তাকেই পাঠাও। তুমি বানিয়েছ, এটা নোটিশ বোর্ডে সবাই দেখবে।' }[k]}</p><div class="two"><button class="btn" data-a="close">থাক</button><button class="btn p" data-a="del" data-k="${k}" data-v="${v || ''}">${{ out: 'লগ আউট', reset: 'বানাও' }[k] || 'মুছো'}</button></div>`;
+SH.ask = ({ k, v }) => `<h1 style="font-size:24px">${{ chat: 'মেসেজটা মুছবে?', log: 'লগটা মুছবে?', notice: 'নোটিশটা মুছবে?', task: 'টাস্কটা মুছবে?', out: 'লগ আউট করবে?', reset: 'রিসেট লিংক বানাবে?' }[k]}</h1><p style="margin:6px 0 18px">${{ chat: 'সবার চ্যাট থেকে চলে যাবে। কেউ আগেই নোটিফিকেশনে দেখে থাকতে পারে।', log: 'এর ঘণ্টা আর XP চলে যাবে।', notice: 'সবার বোর্ড থেকে চলে যাবে।', task: 'এই টাস্কের XP সবার কাছ থেকে চলে যাবে। পড়ার ঘণ্টা থাকবে।', out: 'আবার ঢুকতে নাম আর পাসওয়ার্ড লাগবে।', reset: 'লিংকটা পেলে যে কেউ এই নামে ঢুকতে পারবে, তাই শুধু তাকেই পাঠাও। তুমি বানিয়েছ, এটা নোটিশ বোর্ডে সবাই দেখবে।' }[k]}</p><div class="two"><button class="btn" data-a="close">থাক</button><button class="btn p" data-a="del" data-k="${k}" data-v="${v || ''}">${{ out: 'লগ আউট', reset: 'বানাও' }[k] || 'মুছো'}</button></div>`;
 SH.made = ({ code }) => `<h1 style="font-size:24px">গ্রুপ তৈরি হয়েছে</h1><p style="margin:6px 0">বন্ধুরা যোগ দিতে এই কোডটা লাগবে:</p><div style="font-size:36px;font-weight:700;letter-spacing:2px">${esc(code)}</div><p class="g" style="margin:6px 0 18px">পরে ঘণ্টার বোতামে চাপলেও কোডটা পাবে।</p><button class="btn p w" data-a="close">ঠিক আছে</button>`;
+const askSetup = () => { if (N && !S.setup) sheet = { s: 'setup' }; };
+SH.setup = () => { // first time on this phone
+  let s = {}; try { s = JSON.parse(N.status()); } catch { }
+  const step = (ok, n, t, d, v) => `<div class="item"><div class="row sp"><b class="b" style="font-size:18px">${bn(n)}. ${t}</b>${ok ? '<span class="g">হয়ে গেছে</span>' : ''}</div><p class="g s">${d}</p>${ok ? '' : `<button class="btn w" data-a="native" data-v="${v}" style="margin-top:8px">চালু করো</button>`}</div>`;
+  return `<h1 style="font-size:24px">নোটিফিকেশন ঠিক করে নাও</h1><p class="g" style="margin:4px 0 12px">নাহলে অ্যাপ বন্ধ থাকলে বন্ধুদের খোঁচা আর মেসেজ আসবে না।</p>
+  ${step(s.notes, 1, 'নোটিফিকেশনের অনুমতি', 'Allow চাপো।', 'allow')}${step(s.free, 2, 'ব্যাটারি সীমা তুলে দাও', 'Allow বা "No restrictions" বেছে নাও।', 'battery')}${step(false, 3, 'অটোস্টার্ট', 'তালিকায় Ebar Serious! থাকলে চালু করো। এমন কিছু না পেলে বাদ দাও।', 'autostart')}
+  <button class="btn p w" data-a="setupdone" style="margin-top:14px">শেষ</button>`;
+};
 SH.gain = ({ x, up, lv, name }) => `<div style="text-align:center;padding:12px 0"><div class="g big">${esc(name)}</div><div style="font-size:64px;line-height:1.1;font-weight:700">+${bn(x)} XP</div>${up ? `<div style="font-size:24px;font-weight:700;margin-top:6px">লেভেল ${bn(lv)}!</div>` : ''}</div><button class="btn p w" data-a="close" style="margin-top:14px">ঠিক আছে</button>`;
 SH.reset = ({ id }) => `<h1 style="font-size:24px">${esc(poss(P(id).name))} রিসেট লিংক তৈরি</h1><p style="margin:6px 0 18px">এটা একবার কাজ করবে, ১ ঘণ্টার মধ্যে। শুধু ${esc(P(id).name)}কেই পাঠাও।</p><div class="two"><button class="btn" data-a="close">বন্ধ করো</button><button class="btn p" data-a="share">পাঠাও</button></div>`;
 
@@ -231,10 +244,10 @@ function live() { // live XP lines on the two forms
 const err = (id, m) => { $('#' + id + '-e').textContent = m; $('#' + id).focus(); return false; };
 
 const A = {
-  back: () => goBack(), close: () => { sheet = null; drawSheet(); }, tab: d => { if (d.v === 'log' && editing) draft.log = null; tab(d.v); }, go: d => go(d.v), person: d => go('person', { id: d.v }),
+  back: () => goBack(), close: () => { const next = sheet?.s === 'made'; sheet = null; if (next) askSetup(); drawSheet(); }, tab: d => { if (d.v === 'log' && editing) draft.log = null; tab(d.v); }, go: d => go(d.v), person: d => go('person', { id: d.v }),
   panel: d => { sheet = { s: 'panel', id: d.v, p: d.p }; drawSheet(); }, goal: () => { sheet = { s: 'goal' }; drawSheet(); }, ask: d => { sheet = { s: 'ask', k: d.k, v: d.v }; drawSheet(); },
   reset: d => { sheet = { s: 'ask', k: 'reset', v: d.v }; drawSheet(); }, share: () => share(sheet.text),
-  invite: () => { const t = `Ebar Serious! অ্যাপে আমাদের গ্রুপের কোড: ${S.code}`; share(t); }, backup: () => { const { ready, in: _, prefs, seenChat, seenNotice, code, ...x } = S; const t = JSON.stringify({ saved: new Date().toISOString(), ...x }, null, 1); saveFile(`ebar-serious-${today()}.json`, t); },
+  invite: () => { const t = `Ebar Serious! অ্যাপে আমাদের গ্রুপে যোগ দাও\nঅ্যাপ: ${APP_URL}/get\nগ্রুপ কোড: ${S.code}`; share(t); }, backup: () => { const { ready, in: _, prefs, seenChat, seenNotice, code, ...x } = S; const t = JSON.stringify({ saved: new Date().toISOString(), ...x }, null, 1); saveFile(`ebar-serious-${today()}.json`, t); },
   resetform: () => { resetting = resetting === null ? '' : null; render(1); }, done: () => { showDone = !showDone; render(); }, newtask: () => { draft.task = null; go('newtask'); }, edittask: d => { draft.task = null; go('newtask', { id: d.v }); },
   mode: d => { logMode = d.v; render(); }, hours: d => { $('#l-h').value = draft.log.h = d.v === '.৫' ? '০.৫' : d.v; $('#l-h-e').textContent = ''; live(); },
   logtask: d => { editing = null; logMode = 'task'; draft.log = { task: d.v, h: '', key: '', stuck: '', done: !!d.d, date: today() }; tab('log'); },
@@ -250,12 +263,13 @@ const A = {
   pref: d => { S.prefs[d.k] = +d.v; save(); device(1); render(); },
   remday: d => { const v = +d.v, l = S.prefs.days; S.prefs.days = l.includes(v) ? l.filter(x => x !== v) : [...l, v].sort(); save(); device(1); render(); },
   test: () => { const [k, , t, b] = PR.find(p => p[0] === $('#test').value); if (N) N.allow(); toast(notify(k, t, b, 5000) ? 'আসছে ৫ সেকেন্ড পরে' : 'এটা বন্ধ করা আছে'); },
-  copy: () => { N.copy(JSON.parse(N.status()).token); toast('কপি হয়েছে'); }, native: d => N[d.v](),
+  native: d => N[d.v](), setupdone: () => { S.setup = true; save(); A.close(); },
   del: async ({ k, v }) => {
     sheet = null; drawSheet();
     if (k === 'out') { S.ready = false; render(); return DB.logout(N && JSON.parse(N.status()).token); }
     if (k === 'reset') { toast('বানাচ্ছি...'); try { const { code, notice } = await DB.makeReset(v); push({ t: 'notice', id: notice }); const n = P(v).name; sheet = { s: 'reset', id: v, text: PUSH_URL ? `Ebar Serious! ${poss(n)} নতুন পাসওয়ার্ড দাও (১ ঘণ্টার মধ্যে): ${PUSH_URL}/r#${code}` : `Ebar Serious! ${poss(n)} রিসেট কোড (১ ঘণ্টার মধ্যে): ${code}` }; drawSheet(); } catch (e) { toast(e.code === 'unavailable' ? 'ইন্টারনেট নেই' : 'বানানো যায়নি, আবার চেষ্টা করো'); } return; }
-    const col = k + 's', x = S[col].find(i => i.id === v); if (!x) return; if (k === 'task') draft.log = null;
+    const col = k + 's', x = S[col].find(i => i.id === v); if (!x) return;
+    if (k === 'chat') return send(DB.unsay(x.room, x)); if (k === 'task') draft.log = null;
     send(DB.del(col, x)); render();
   }
 };
@@ -278,7 +292,7 @@ document.addEventListener('submit', e => {
     if (f === 'login') { if (!n) return err('a-n', 'নাম দাও'); if (/[\s@]/.test(n)) return err('a-n', 'নামটা এক শব্দে দাও'); }
     if (f === 'reset' && !val('a-r')) return err('a-r', 'কোড দাও'); if (pass.length < 6) return err('a-p', 'অন্তত ৬ অক্ষর দাও');
     working = true; const b = e.target.querySelector('.btn'), old = b.textContent; b.textContent = 'একটু দাঁড়াও...'; $('#a-e').textContent = '';
-    (f === 'login' ? DB.login(n, pass, val('a-c')) : DB.useReset(val('a-r').split('#').pop(), pass)).then(r => { resetting = null; S.replaced = false; tab('board'); if (r?.made) { sheet = { s: 'made', code: r.made }; drawSheet(); } if (N) N.allow(); })
+    (f === 'login' ? DB.login(n, pass, val('a-c')) : DB.useReset(val('a-r').split('#').pop(), pass)).then(r => { resetting = null; S.replaced = false; tab('board'); if (r?.made) sheet = { s: 'made', code: r.made }; else askSetup(); drawSheet(); })
       .catch(x => { console.warn(x); b.textContent = old; $('#a-e').textContent = bad[x.code] || 'হলো না, আবার চেষ্টা করো (' + (x.code || 'error') + ')'; }).finally(() => working = false);
     return;
   }
@@ -328,5 +342,7 @@ DB.start(p => {
   const was = S.in; for (const k in RULE) if (p[k]) p[k] = p[k].map(RULE[k]);
   Object.assign(S, p); if ('in' in p) { if (!p.in) { stack = [{ s: 'board' }]; sheet = null; } render(1); if (!was || !p.in) launched(); device(); } else refresh();
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && !sheet) render(); });
+const back = () => { if (document.hidden) return; news(); if (sheet?.s === 'setup') drawSheet(); };
+addEventListener('focus', back); setTimeout(news, 3000);
+document.addEventListener('visibilitychange', () => { back(); if (!document.hidden && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && !sheet) render(); });
 render();

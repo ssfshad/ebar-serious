@@ -96,6 +96,7 @@ const DB = {
   put(col, id, data) { const { id: _, u, ...x } = data; return setDoc(doc(fs, col, id), { ...x, u: serverTimestamp() }); },
   del(col, data) { return DB.put(col, data.id, { ...data, x: true }); },
   say(peer, id, data) { return setDoc(doc(fs, `rooms/${roomOf(peer)}/msgs`, id), { ...data, u: serverTimestamp() }); },
+  unsay(peer, d) { return DB.say(peer, d.id, { p: d.p, at: d.at, text: '', x: true }); },
   group(g) { return setDoc(doc(fs, 'config/group'), g, { merge: true }); },
   async device(token, prefs) { return setDoc(doc(fs, 'devices', await sha(token)), { m: me, token, prefs }); },
 
