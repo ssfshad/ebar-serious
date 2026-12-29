@@ -9,7 +9,7 @@ U=f'http://127.0.0.1:{srv.server_port}/index.html';E=[]
 with sp() as p:
     b=p.chromium.launch()
     def phone():
-        c=b.new_context(viewport={'width':390,'height':844},timezone_id='Asia/Dhaka');g=c.new_page();g.add_init_script("window.EMU=1;window.Native={status:()=>'{\"token\":\"\"}',share(t){window.SHARED=t},launch:()=>'{}',allow(){},save(n,t){window.SAVED=t}}");g.on('pageerror',lambda e:E.append(str(e)));g.on('console',lambda m:print('  ',m.type,m.text[:200]) if m.type in('error','warning') else None);g.goto(U);g.wait_for_selector('#a-n');return g
+        c=b.new_context(viewport={'width':390,'height':844},timezone_id='Asia/Dhaka');c.route('**/config.js',lambda q:q.fulfill(content_type='text/javascript',body="const PUSH_URL='';"));g=c.new_page();g.add_init_script("window.EMU=1;window.Native={status:()=>'{\"token\":\"\"}',share(t){window.SHARED=t},launch:()=>'{}',allow(){},save(n,t){window.SAVED=t}}");g.on('pageerror',lambda e:E.append(str(e)));g.on('console',lambda m:print('  ',m.type,m.text[:200]) if m.type in('error','warning') else None);g.goto(U);g.wait_for_selector('#a-n');return g
     def enter(g,n,w,c=''):
         g.fill('#a-n',n);g.fill('#a-p',w);g.fill('#a-c',c);g.click('form .btn')
     see=lambda g,t,s='#app':g.wait_for_function('([s,t])=>document.querySelector(s).innerText.includes(t)',arg=[s,t],timeout=15000)

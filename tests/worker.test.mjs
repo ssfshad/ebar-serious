@@ -6,7 +6,7 @@ const f = v => typeof v === 'string' ? { stringValue: v } : typeof v === 'boolea
 const now = new Date(), R = 'projects/ebar-serious/databases/(default)/documents/', prefs = { poke: 0, msg: 0, mention: 0, task: 0, notice: 1, due: 0, done: 1, log: 2 };
 const tomorrow = new Date(Date.now() + 6 * 36e5 + 864e5).toISOString().slice(0, 10);
 const D = { 'members/a': { name: 'রাফি', uid: 'ua' }, 'members/b': { name: 'নাদিয়া', uid: 'ub' }, 'members/c': { name: 'ইমরান', uid: 'uc' }, 'devices/1': { m: 'a', token: 'TA', prefs }, 'devices/2': { m: 'b', token: 'TB', prefs }, 'devices/3': { m: 'c', token: 'TC', prefs },
-  'tasks/T1': { name: 'Writing', h: 2, by: 'a', due: tomorrow, u: now }, 'logs/L1': { p: 'a', task: 'T1', min: 90, done: true, u: now }, 'logs/L2': { p: 'a', task: null, min: 30, done: false, u: now }, 'notices/N1': { p: 'a', text: '@নাদিয়া দেখো', u: now }, 'notices/OLD': { p: 'a', text: 'x', u: new Date(Date.now() - 7e6) }, 'notices/B': { p: 'b', text: 'hi', u: now },
+  'tasks/T1': { name: 'Part 1.2 Writing', h: 2, by: 'a', due: tomorrow, u: now }, 'logs/L1': { p: 'a', task: 'T1', min: 90, done: true, u: now }, 'logs/L2': { p: 'a', task: null, min: 30, done: false, u: now }, 'notices/N1': { p: 'a', text: '@নাদিয়া দেখো', u: now }, 'notices/OLD': { p: 'a', text: 'x', u: new Date(Date.now() - 7e6) }, 'notices/B': { p: 'b', text: 'hi', u: now },
   'rooms/group/msgs/M1': { p: 'a', text: 'হাই', u: now }, 'rooms/a_b/msgs/P1': { p: 'a', text: 'পড়তে বসো!', poke: true, u: now }, 'rooms/b_c/msgs/X': { p: 'b', text: 'secret', u: now } };
 let sent = [], gone = [], dead = '';
 globalThis.fetch = async (u, o = {}) => { u = String(u); const J = (x, status = 200) => new Response(JSON.stringify(x), { status });
@@ -20,11 +20,11 @@ const go = async (q, t = jwt()) => { sent = []; const r = await W.fetch(new Requ
 assert.equal(await go({ t: 'msg', room: 'group', id: 'M1' }), 200); assert.deepEqual(sent.map(x => x[0]), ['TB', 'TC']); assert.equal(sent[0][1], 'loud');
 await go({ t: 'msg', room: 'a_b', id: 'P1' }); assert.deepEqual(sent, [['TB', 'loud', 'রাফি তোমাকে খোঁচা দিয়েছে', 'পড়তে বসো!', 'chat', 'a']]);
 await go({ t: 'msg', room: 'b_c', id: 'X' }); assert.equal(sent.length, 0, 'not in that room');
-await go({ t: 'log', id: 'L1', lv: 3 }); assert.equal(sent[0][1], 'quiet'); assert.equal(sent[0][3], 'Writing, ১ ঘণ্টা ৩০ মিনিট। লেভেল ৩!');
+await go({ t: 'log', id: 'L1', lv: 3 }); assert.equal(sent[0][1], 'quiet'); assert.equal(sent[0][3], 'Part 1.2 Writing, ১ ঘণ্টা ৩০ মিনিট। লেভেল ৩!');
 await go({ t: 'log', id: 'L2' }); assert.equal(sent.length, 0, 'turned off');
 await go({ t: 'notice', id: 'N1' }); assert.deepEqual(sent.map(x => [x[0], x[1]]), [['TB', 'loud'], ['TC', 'quiet']]);
 await go({ t: 'notice', id: 'OLD' }); assert.equal(sent.length, 0); await go({ t: 'notice', id: 'B' }); assert.equal(sent.length, 0, "someone else's");
-await go({ t: 'task', id: 'T1' }); assert.equal(sent[0][3], 'Writing, ২ ঘণ্টা');
+await go({ t: 'task', id: 'T1' }); assert.equal(sent[0][3], 'Part 1.2 Writing, ২ ঘণ্টা');
 dead = 'TB'; await go({ t: 'task', id: 'T1' }); assert.deepEqual(gone, ['devices/2']); dead = '';
 assert.equal(await go({ t: 'task', id: 'T1' }, jwt({}, svc.privateKey)), 401, 'forged'); assert.equal(await go({}, jwt({ exp: 1 })), 401); assert.equal(await go({}, jwt({ aud: 'other' })), 401); assert.equal(await go({}, 'junk'), 401);
 assert.equal(await go({}, jwt({ sub: 'old' })), 403, 'login replaced by a reset'); assert.equal(await go({}, jwt({ email: 'zz.v@x' })), 403);

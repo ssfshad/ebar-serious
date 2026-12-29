@@ -12,6 +12,9 @@ srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),H);threading.Thread(target=s
 O='/tmp/shots/';import os;os.makedirs(O,exist_ok=True)
 with sp() as p:
     b=p.chromium.launch();c=b.new_context(viewport={'width':390,'height':844},device_scale_factor=1.5,timezone_id='Asia/Dhaka',has_touch=True)
+    NT=[]
+    c.route('**/config.js',lambda q:q.fulfill(content_type='text/javascript',body="const PUSH_URL='http://127.0.0.1:9/push';"))
+    c.route('**/push/send',lambda q:(NT.append(q.request.post_data_json) if q.request.method=='POST' else None,q.fulfill(status=200,headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'},body='{}')))
     g=c.new_page();E=[];g.on('pageerror',lambda e:E.append(str(e)));g.on('console',lambda m:m.type=='error' and E.append(m.text))
     U=f'http://127.0.0.1:{srv.server_port}/index.html';g.goto(U);g.wait_for_timeout(300)
     sh=lambda n:(g.wait_for_timeout(120),g.screenshot(path=O+n+'.png'))
@@ -39,11 +42,12 @@ with sp() as p:
     q.goto(U);q.wait_for_timeout(200);q.fill('#a-n','শিহান');q.fill('#a-p','secret1');q.click('button.p');q.wait_for_timeout(150);assert q.evaluate('DEV[0]')=='TOK';q.click('[data-v=settings]');q.locator('[data-v=battery]').scroll_into_view_if_needed();z=q.inner_text('#app');assert 'ফোন আটকে দিয়েছে' in z and 'Xiaomi X' in z
     q.click('[data-v=battery]');q.click('[data-v=autostart]');q.select_option('#test','msg');q.click('[data-a=test]');assert q.evaluate('C.length')==3 and q.evaluate('C[2][3]')==5000,q.evaluate('C')
     q.locator('main').evaluate('e=>e.scrollTop=9999');q.wait_for_timeout(150);q.screenshot(path=O+'phone.png');q.evaluate('goBack()')
-    q.click('[data-a=person][data-v=i]');q.locator('[data-a=reset]').click();q.wait_for_timeout(50);q.screenshot(path=O+'askreset.png');q.click('[data-a=del]');q.wait_for_timeout(80);q.click('[data-a=share]');assert 'ইমরানের' in q.evaluate('SHARED') and 'c'*32 in q.evaluate('SHARED'),q.evaluate('SHARED')
+    q.click('[data-a=person][data-v=i]');q.locator('[data-a=reset]').click();q.wait_for_timeout(50);q.screenshot(path=O+'askreset.png');q.click('[data-a=del]');q.wait_for_timeout(80);q.click('[data-a=share]');assert 'ইমরানের' in q.evaluate('SHARED') and '/r#' in q.evaluate('SHARED') and 'c'*32 in q.evaluate('SHARED'),q.evaluate('SHARED')
     q.evaluate("onPush('নাদিয়া','হাই',{go:'chat',room:'n'})");assert 'হাই' in q.inner_text('#toast');q.evaluate("LAUNCH={go:'chat',room:'n'};launched()");assert q.get_attribute('[data-a=room][data-v=n]','aria-pressed')=='true';q.close()
     g.set_viewport_size({'width':320,'height':640});
     for v in ['tasks','log','notice','chat','board']:
         while g.evaluate('goBack()'):pass
         t(f'nav [data-v={v}]');ov('320 '+v)
     sh('small');assert g.evaluate("(()=>{while(goBack());return goBack()})()")==False
+    print('notes',[(n['t'],n.get('room'),n.get('lv')) for n in NT]);assert [n['t'] for n in NT[:4]]==['msg','task','log','notice'] and NT[0]['room']=='me_r'
     print('errors',E);b.close();sys.exit(bool(E))
