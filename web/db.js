@@ -86,6 +86,7 @@ const DB = {
     } finally { busy = false; }
   },
   async logout(token) { // unsent work goes first, then this phone forgets the group
+    busy = true; // stay on the waiting screen until the app has reloaded
     if (token) await deleteDoc(doc(fs, 'devices', await sha(token))).catch(() => { });
     await Promise.race([waitForPendingWrites(fs), new Promise(r => setTimeout(r, 4000))]).catch(() => { });
     stop(); Object.keys(localStorage).filter(k => k.startsWith('ebar:')).forEach(k => localStorage.removeItem(k));
