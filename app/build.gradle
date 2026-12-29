@@ -1,0 +1,24 @@
+plugins {
+    id 'com.android.application'
+    id 'com.google.gms.google-services'
+}
+android {
+    namespace 'bd.ami.ebarserious'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'bd.ami.ebarserious'
+        minSdk 24
+        targetSdk 34
+        versionCode 4
+        versionName '0.4-test'
+    }
+    signingConfigs {
+        // Test key only. The version for friends gets its own key, kept in GitHub secrets.
+        debug { storeFile file('test.jks'); storePassword 'demo-only'; keyAlias 'a'; keyPassword 'demo-only' }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11 }
+}
+dependencies {
+    implementation platform('com.google.firebase:firebase-bom:33.7.0')
+    implementation 'com.google.firebase:firebase-messaging'
+}

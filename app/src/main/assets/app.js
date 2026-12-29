@@ -1,0 +1,260 @@
+const $ = s => document.querySelector(s), KEY = 'ebar-serious-demo-1';
+const COL = ['#66829c', '#b07f63', '#5f806b', '#bd9d52', '#9c7480', '#4f8a8b', '#8a7fa3', '#7d7a6c', '#a86f8d', '#6d8f4e'];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const { bn, num } = L, today = () => L.ds(new Date()), uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+let S; try { S = JSON.parse(localStorage.getItem(KEY)); } catch { } if (!S || S.v !== 1) S = seed();
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { toast('ফোনে জায়গা নেই, সেভ হয়নি'); } };
+let stack = [{ s: 'board' }], sheet = null, draft = {}, month = null, room = 'group', logMode = 'task', editing = null, showDone = false;
+
+const P = id => S.people.find(p => p.id === id), T = id => S.tasks.find(t => t.id === id), col = id => COL[P(id).c % COL.length];
+const poss = n => n + (/[\u09be-\u09cc\u0985-\u0994aeiouAEIOU]$/.test(n) ? 'র' : 'ের');
+const nm = id => id === S.me ? 'তুমি' : esc(P(id).name), isMe = id => id === S.me;
+const MON = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
+const DAY = ['রবিবার', 'সোমবার', 'মঙ্গলবার', 'বুধবার', 'বৃহস্পতিবার', 'শুক্রবার', 'শনিবার'];
+const dm = d => { const x = L.pd(d); return bn(x.getDate()) + ' ' + MON[x.getMonth()]; };
+const day = d => { const n = L.diff(today(), d); return n === 0 ? 'আজ' : n === 1 ? 'আগামীকাল' : n === -1 ? 'গতকাল' : n > 1 && n < 7 ? DAY[L.pd(d).getDay()] : n < 0 && n > -7 ? bn(-n) + ' দিন আগে' : dm(d); };
+const clock = t => { const d = new Date(t), h = d.getHours(); return (h < 4 ? 'রাত' : h < 6 ? 'ভোর' : h < 12 ? 'সকাল' : h < 15 ? 'দুপুর' : h < 18 ? 'বিকাল' : h < 20 ? 'সন্ধ্যা' : 'রাত') + ' ' + bn((h % 12 || 12) + ':' + String(d.getMinutes()).padStart(2, '0')); };
+const when = t => { const d = L.ds(new Date(t)); return (d === today() ? '' : day(d) + ' ') + clock(t); };
+const hr = m => bn(+(m / 60).toFixed(1)) + ' ঘণ্টা';
+const dur = m => { const h = Math.floor(m / 60), r = Math.round(m % 60); return [h ? bn(h) + ' ঘণ্টা' : '', r || !h ? bn(r) + ' মিনিট' : ''].filter(Boolean).join(' '); };
+const url = u => { u = String(u || '').trim(); if (!u) return ''; if (!/^[a-z][\w+.-]*:/i.test(u)) u = 'https://' + u; try { const x = new URL(u); return /^https?:$/.test(x.protocol) && x.hostname.includes('.') ? x.href : null; } catch { return null; } };
+const kind = u => /drive\.google|docs\.google/.test(u) ? 'ড্রাইভ' : /youtu/.test(u) ? 'ভিডিও' : u ? 'ওয়েবসাইট' : '';
+const ment = t => { let h = esc(t); ['সবাই', ...S.people.map(p => p.name)].sort((a, b) => b.length - a.length).forEach(n => h = h.split('@' + esc(n)).join(`<b>@\u2060${esc(n)}</b>`)); return h.replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener" style="text-decoration:underline">${u}</a>`); };
+const hitsMe = n => n.p !== S.me && (n.text.includes('@সবাই') || n.text.includes('@' + P(S.me).name));
+
+const I = (d, s = 22, w = 1.8) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const DRV = 'M3 6h6l2 3h10v10H3z', BELL = 'M6 17V11a6 6 0 0112 0v6l2 2H4zM10 21h4', BK = 'M15 5l-7 7 7 7', FW = 'M9 5l7 7-7 7';
+const drive = () => `<a class="btn m no" href="${esc(S.drive || '#')}" ${S.drive ? 'target="_blank" rel="noopener"' : 'data-a="goal"'}>${I(DRV, 18, 2)}ড্রাইভ</a>`;
+const head = (t, r = drive(), back) => `<header>${back ? `<button class="back" data-a="back" aria-label="ফিরে যাও">${I(BK, 24, 2)}</button>` : ''}<h1>${t}</h1>${r}</header>`;
+const NAV = [['board', 'বোর্ড', 'M4 6h16M4 12h11M4 18h7'], ['tasks', 'টাস্ক', 'M4 4h16v16H4zM8 12l3 3 5-6'], ['log', 'লগ', 'M4 20l1-5L16 4l4 4L9 19z'], ['notice', 'নোটিশ', 'M6 3h12v18l-6-4-6 4z'], ['chat', 'চ্যাট', 'M4 5h16v11H10l-5 4v-4H4z']];
+const newChat = r => S.chats.some(c => c.room === r && c.p !== S.me && c.at > (S.seenChat[r] || 0));
+const nav = cur => `<nav aria-label="মেনু">${NAV.map(([k, t, d]) => `<button data-a="tab" data-v="${k}" ${k === cur ? 'aria-current="page"' : ''}>${I(d, 22, k === cur ? 2.4 : 1.8)}${t}${(k === 'notice' && S.notices.some(n => hitsMe(n) && n.at > S.seenNotice)) || (k === 'chat' && ['group', ...S.people.map(p => p.id)].some(newChat)) ? '<span class="dot" aria-label="নতুন"></span>' : ''}</button>`).join('')}</nav>`;
+const sq = id => `<span class="sq" style="background:${col(id)}"></span>`;
+const part = (c, f) => `linear-gradient(to right,${c} ${f}%,var(--empty) ${f}%)`;
+const frac = (p, t) => Math.max(12, Math.min(92, Math.round(L.minsOn(S, p, t.id) / t.h / 60 * 100)));
+
+const now = p => { const g = S.tasks.filter(t => L.isGoing(S, p, t.id)); const last = t => Math.max(0, ...S.logs.filter(l => l.p === p && l.task === t.id).map(l => l.at), ...S.starts.filter(s => s.p === p && s.task === t.id).map(s => s.at)); return g.sort((a, b) => last(b) - last(a))[0]; };
+const lastLog = p => [...L.logsOf(S, p)].sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at)[0];
+
+const V = {};
+V.board = () => {
+  const m = S.goal, td = today(), show = S.tasks.slice(-15), g = L.gap(S, S.me);
+  const goal = m.end ? (m.end >= td ? `${dm(m.end)}, আর ${bn(L.diff(td, m.end))} দিন` : `${dm(m.end)} পার হয়ে গেছে`) : 'শেষ সীমা ঠিক হয়নি';
+  return `<header><button class="f1 tap" data-a="goal"><span style="display:block;font-size:26px;line-height:1.25;font-weight:700">${esc(m.name || 'লক্ষ্য ঠিক করো')}</span><span class="g">${goal}</span></button>${drive()}<button class="btn i" data-a="go" data-v="settings" aria-label="নোটিফিকেশন সেটিংস">${I(BELL)}</button></header>
+  <main><p class="g" style="font-size:14px">${S.tasks.length > 15 ? `মোট ${bn(S.tasks.length)}টি টাস্কের শেষ ১৫টি নিচে।` : `মোট ${bn(S.tasks.length)}টি টাস্ক।`} ব্লক যত চওড়া, টাস্ক তত বড়। আধা ভরা মানে চলছে।</p>
+  ${L.rank(S).map(p => {
+    const c = col(p.id), n = now(p.id), l = lastLog(p.id), lt = L.late(S, p.id, td), x = L.xp(S, p.id), wk = L.weekMin(S, p.id, td), me = isMe(p.id), tk = n || (l && l.task && T(l.task));
+    return `<section class="per"><div class="top"><div><h2><button class="tap" data-a="person" data-v="${p.id}">${esc(p.name)}${me ? ' (তুমি)' : ''}</button></h2>
+    ${tk ? `<button class="g s tap" data-a="panel" data-v="${tk.id}" data-p="${p.id}">${n ? 'চলছে' : day(l.date)}: ${esc(tk.name)}</button>` : `<span class="g s">${l ? day(l.date) + ': অতিরিক্ত অনুশীলন' : 'এখনো শুরু করেনি'}</span>`}</div><div class="pct">${bn(L.pct(S, p.id))}<small>%</small></div></div>
+    ${show.length ? `<div class="blocks">${show.map(t => { const d = L.isDone(S, p.id, t.id), go = L.isGoing(S, p.id, t.id), out = lt.includes(t) ? 'var(--red)' : me && g && g.tasks.includes(t) ? c : ''; return `<button data-a="panel" data-v="${t.id}" data-p="${p.id}" aria-label="${esc(t.name)}: ${d ? 'শেষ' : go ? 'চলছে' : 'বাকি'}" style="flex-grow:${t.h};background:${d ? c : go ? part(c, frac(p.id, t)) : out === c ? '#fff' : ''};${out ? `border:2px solid ${out}` : ''}"></button>`; }).join('')}</div>` : ''}
+    <div class="row sp g s" style="margin-top:8px"><span><b class="b" style="color:var(--ink)">লেভেল ${bn(L.level(x))}</b>, ${bn(x)} XP</span><span>এই সপ্তাহে ${hr(wk)}${S.weekly.on ? ' / ' + bn(S.weekly.h) : ''}</span></div>
+    ${S.weekly.on ? `<div class="fill" style="height:6px;margin-top:6px"><i style="width:${Math.min(100, wk / 60 / S.weekly.h * 100)}%;background:${c}"></i></div>` : ''}
+    ${me && g ? `<p style="margin-top:10px;font-size:21px;line-height:1.35;font-weight:600">${esc(poss(g.p.name))} থেকে ${bn(+g.h.toFixed(1))} ঘণ্টা পিছিয়ে</p><p class="g s">দাগ দেওয়া ${bn(g.tasks.length)}টি টাস্ক শেষ করলেই ধরে ফেলবে</p>` : ''}
+    ${me && !g && S.tasks.length && L.pct(S, p.id) ? `<p style="margin-top:10px;font-size:21px;font-weight:600">তুমি সবার আগে</p>` : ''}
+    ${lt.length ? `<p class="red b s" style="margin-top:4px">${bn(lt.length)}টি টাস্কের সময় পেরিয়ে গেছে</p>` : ''}</section>`;
+  }).join('')}</main>${nav('board')}`;
+};
+
+V.person = ({ id }) => {
+  const p = P(id), x = L.xp(S, id), c = col(id), n = now(id), td = today(), ws = L.weekStart(td), me = isMe(id), st = L.streak(S, id, td), wd = ['শনি', 'রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহ', 'শুক্র'];
+  const ms = wd.map((_, i) => L.sum(L.logsOf(S, id).filter(l => l.date === L.add(ws, i)).map(l => l.min))), mx = Math.max(120, ...ms), logs = [...L.logsOf(S, id)].sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at);
+  const list = me ? logs : logs.filter(l => l.done || l.stuck || !l.task);
+  return head(esc(p.name), me ? '' : '', 1) + `<main>
+  <div class="row sp" style="align-items:flex-end"><div class="pct" style="font-size:96px">${bn(L.pct(S, id))}<small>%</small></div><div style="text-align:right;padding-bottom:6px"><div style="font-size:20px;font-weight:700">লেভেল ${bn(L.level(x))}</div><div class="g">${bn(x)} XP</div></div></div>
+  <div class="fill" style="height:8px;margin-top:14px"><i style="width:${x % 100}%;background:${c}"></i></div>
+  <p class="g s" style="margin:5px 0 14px">লেভেল ${bn(L.level(x) + 1)} হতে আর ${bn(100 - x % 100)} XP।${st > 1 ? ` টানা ${bn(st)} দিন পড়ছে।` : ''}</p>
+  ${n ? `<button class="row sp tap" data-a="panel" data-v="${n.id}" data-p="${id}" style="width:100%;padding:12px 0;border:solid var(--line);border-width:1px 0"><span><span class="g s" style="display:block">এখন পড়ছে</span><span class="big">${esc(n.name)}</span></span>${I(FW, 22, 2)}</button>` : ''}
+  <div class="row sp" style="margin-top:16px"><h2 class="big">এই সপ্তাহে ${hr(L.sum(ms))}</h2><span class="g">মোট ${hr(L.sum(logs.map(l => l.min)))}</span></div>
+  <div class="bars">${ms.map((m, i) => `<div><span class="b">${m ? bn(+(m / 60).toFixed(1)) : ''}</span><i style="height:${m ? Math.max(4, m / mx * 100) : 3}px;${m ? 'background:' + c : ''}"></i><span class="g">${L.add(ws, i) === td ? 'আজ' : wd[i]}</span></div>`).join('')}</div>
+  <h2 class="big" style="margin:20px 0 8px">${me ? 'তোমার সব লগ' : 'কী কী করেছে'}</h2>
+  ${list.slice(0, 60).map(l => `<div class="item"><div class="row sp"><span class="b">${l.task ? esc(T(l.task)?.name) : 'অতিরিক্ত অনুশীলন'}${l.done ? '' : l.task ? ' <span class="g" style="font-weight:400">(চলছে)</span>' : ''}</span><span class="g no s">${day(l.date)}</span></div><div class="g s">${dur(l.min)}${l.key ? '। ' + esc(l.key) : ''}</div>${l.stuck ? `<div class="s"><span class="b">আটকে আছে:</span> ${esc(l.stuck)}</div>` : ''}${me ? `<div class="row" style="gap:20px"><button class="link" data-a="editlog" data-v="${l.id}">বদলাও</button><button class="link" data-a="ask" data-k="log" data-v="${l.id}">মুছো</button></div>` : ''}</div>`).join('') || '<p class="g">এখনো কোনো লগ নেই।</p>'}
+  ${me ? '' : `<button class="link" data-a="reset" data-v="${id}" style="display:block;margin:12px auto 0">পাসওয়ার্ড রিসেট লিংক বানাও</button>`}</main>
+  ${me ? '' : `<div class="comp two"><button class="btn p" data-a="poke" data-v="${id}">খোঁচা দাও</button><button class="btn" data-a="dm" data-v="${id}">মেসেজ</button></div>`}`;
+};
+
+const byDue = (a, b) => (a.due || '9999').localeCompare(b.due || '9999');
+V.tasks = () => {
+  const left = S.tasks.filter(t => !L.isDone(S, S.me, t.id)).sort(byDue), done = S.tasks.filter(t => L.isDone(S, S.me, t.id)), td = today();
+  const row = (t, d) => `<div class="item row" style="gap:12px"><div class="f1"><button class="tap" data-a="panel" data-v="${t.id}" data-p="${S.me}" style="font-size:19px;font-weight:600">${esc(t.name)}</button><div class="g s">${t.due ? `<b class="b ${!d && t.due <= L.add(td, 1) ? 'red' : ''}" style="${d || t.due > L.add(td, 1) ? 'color:var(--ink)' : ''}">${!d && t.due < td ? 'সময় শেষ, ' : ''}${day(t.due)}</b>, ` : ''}${bn(t.h)} ঘণ্টা${t.link ? `, <a href="${esc(t.link)}" target="_blank" rel="noopener" style="text-decoration:underline;padding:8px 0">${kind(t.link)}</a>` : ''}</div>
+  <div class="who" role="img" aria-label="শেষ করেছে: ${S.people.filter(p => L.isDone(S, p.id, t.id)).map(p => esc(p.name)).join(', ') || 'কেউ না'}">${S.people.map(p => `<span style="background:${L.isDone(S, p.id, t.id) ? col(p.id) : L.isGoing(S, p.id, t.id) ? part(col(p.id), 55) : ''}"></span>`).join('')}</div></div>${d ? '' : `<button class="btn m" data-a="logtask" data-v="${t.id}" data-d="1">শেষ</button>`}</div>`;
+  return head('টাস্ক') + `<main><div class="row sp" style="margin-bottom:12px"><span style="font-size:18px"><b class="b">${left.length ? `তোমার বাকি ${bn(left.length)}টি</b>, প্রায় ${bn(+L.sum(left.map(t => t.h)).toFixed(1))} ঘণ্টা` : 'সব শেষ</b>'}</span><button class="btn m p no" data-a="newtask">নতুন টাস্ক</button></div>
+  ${left.map(t => row(t)).join('') || `<p class="item g">${S.tasks.length ? 'এখন কোনো টাস্ক বাকি নেই। নতুন একটা যোগ করো, বা অতিরিক্ত অনুশীলন করে XP নাও।' : 'এখনো কোনো টাস্ক নেই। প্রথমটা যোগ করো।'}</p>`}
+  ${done.length ? `<button class="row sp item b" data-a="done" style="width:100%;font-size:17px" aria-expanded="${showDone}">তোমার শেষ করা ${bn(done.length)}টি${I(showDone ? 'M5 15l7-7 7 7' : 'M5 9l7 7 7-7', 22, 2)}</button>${showDone ? done.map(t => row(t, 1)).join('') : ''}` : ''}</main>` + nav('tasks');
+};
+
+const F = (id, label, val, ph = '', x = '', hint = '') => `<div><label for="${id}">${label}</label><input id="${id}" value="${esc(val)}" placeholder="${ph}" autocomplete="off" ${x}><div class="err" id="${id}-e"></div>${hint ? `<div class="g" style="font-size:14px;margin-top:4px">${hint}</div>` : ''}</div>`;
+V.newtask = ({ id }) => {
+  const t = id ? T(id) : null, d = draft.task || (t ? { name: t.name, link: t.link, h: bn(t.h), due: t.due || '', note: t.note } : { name: '', link: '', h: '', due: '', note: '' });
+  return head(t ? 'টাস্ক বদলাও' : 'নতুন টাস্ক', '', 1) + `<main><form data-f="task" data-v="${id || ''}">
+  ${F('t-name', 'কী পড়তে হবে', d.name, 'যেমন: Listening Section 4', 'maxlength="80"')}
+  ${F('t-link', 'লিংক', d.link, 'ড্রাইভ, ওয়েবসাইট বা ভিডিও', 'inputmode="url"', 'ড্রাইভের ফোল্ডার খুলে লিংক কপি করে এখানে দাও।')}
+  <div class="two">${F('t-h', 'কত ঘণ্টা লাগবে', d.h, 'যেমন: ২', 'inputmode="decimal"')}${F('t-due', 'ডেডলাইন', d.due, '', 'type="date"')}</div>
+  <div><label for="t-note">সবার জন্য কথা (ইচ্ছা হলে)</label><textarea id="t-note" maxlength="300">${esc(d.note)}</textarea></div>
+  <div class="item" id="txp"></div>
+  <button class="btn p">${t ? 'সেভ করো' : 'সবার জন্য যোগ করো'}</button></form></main>`;
+};
+
+V.log = () => {
+  const e = editing && S.logs.find(l => l.id === editing), open = S.tasks.filter(t => !L.isDone(S, S.me, t.id) || (e && e.task === t.id)).sort(byDue);
+  const d = draft.log ||= e ? { task: e.task || '', h: bn(+(e.min / 60).toFixed(2)), key: e.key, stuck: e.stuck, done: e.done, date: e.date } : { task: (now(S.me) || open[0] || {}).id || '', h: '', key: '', stuck: '', done: false, date: today() };
+  if (!open.length) logMode = 'extra';
+  const x = logMode === 'extra', td = today();
+  return head(e ? 'লগ বদলাও' : 'আজকের পড়া', e ? '' : drive(), e) + `<main><form data-f="log">
+  <div class="seg"><button type="button" data-a="mode" data-v="task" aria-pressed="${!x}">টাস্ক</button><button type="button" data-a="mode" data-v="extra" aria-pressed="${x}">অতিরিক্ত অনুশীলন</button></div>
+  ${x ? '' : `<div><label for="l-task">কোন টাস্ক</label><select id="l-task">${open.map(t => `<option value="${t.id}" ${t.id === d.task ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>`}
+  <div>${F('l-h', 'কত ঘণ্টা পড়লে', d.h, 'যেমন: ১.৫', 'inputmode="decimal"')}<div class="chips" style="margin-top:8px">${[['.৫', '৩০ মিনিট'], ['১', '১ ঘণ্টা'], ['১.৫', '১.৫'], ['২', '২']].map(([v, t]) => `<button type="button" data-a="hours" data-v="${v}">${t}</button>`).join('')}</div><div class="g" id="est" style="font-size:14px;margin-top:6px"></div></div>
+  <div><label for="l-date">কবে পড়েছ</label><select id="l-date">${[...new Set([d.date, ...[0, 1, 2, 3].map(n => L.add(td, -n))])].sort().reverse().map(v => `<option value="${v}" ${v === d.date ? 'selected' : ''}>${day(v)}</option>`).join('')}</select></div>
+  <div><label for="l-key">মূল কথা</label><textarea id="l-key" maxlength="600" placeholder="কী শিখলে, ২-৩ লাইনে">${esc(d.key)}</textarea></div>
+  ${F('l-stuck', 'কোথায় আটকে আছো (ইচ্ছা হলে)', d.stuck, 'বন্ধুরা দেখে সাহায্য করতে পারবে', 'maxlength="200"')}
+  ${x ? '' : `<label class="check"><input type="checkbox" id="l-done" ${d.done ? 'checked' : ''}>টাস্কটা শেষ</label>`}
+  <div class="item" id="xp"></div><button class="btn p">সেভ করো</button></form></main>` + (e ? '' : nav('log'));
+};
+
+const months = () => [...new Set([today().slice(0, 7), ...S.notices.map(n => L.ds(new Date(n.at)).slice(0, 7))])].sort();
+const comp = (id, ph) => `<div class="comp"><div class="chips" id="sug" hidden></div><form data-f="${id}"><input id="${id}" aria-label="${ph}" placeholder="${ph}" value="${esc(draft[id] || '')}" autocomplete="off" maxlength="1000"><button class="btn p no" style="width:50px;padding:0" aria-label="পাঠাও">${I('M4 12h15M13 6l6 6-6 6', 22, 2)}</button></form></div>`;
+V.notice = () => {
+  const ms = months(), cur = ms.includes(month) ? month : ms[ms.length - 1], i = ms.indexOf(cur), [y, m] = cur.split('-');
+  const list = S.notices.filter(n => L.ds(new Date(n.at)).slice(0, 7) === cur).sort((a, b) => b.at - a.at), ar = (n, d, l) => `<button class="btn i" data-a="month" data-v="${ms[n] || ''}" aria-label="${l}" ${ms[n] ? '' : 'disabled style="opacity:.35"'}>${I(d, 20, 2)}</button>`;
+  return head('নোটিশ') + `<main><div class="row" style="margin-bottom:14px"><div class="f1"><div style="font-size:30px;line-height:1.2;font-weight:700">${MON[m - 1]}</div><div class="g">${bn(y)}, ${bn(list.length)}টি নোটিশ</div></div>${ar(i - 1, BK, 'আগের মাস')}${ar(i + 1, FW, 'পরের মাস')}</div>
+  ${list.map(n => n.sys ? `<div class="item row sp g s"><span>${esc(n.text)}</span><span class="no">${day(L.ds(new Date(n.at)))}</span></div>` : `<article class="item"><div class="row" style="gap:8px">${sq(n.p)}<b class="b f1">${nm(n.p)}</b><span class="g s">${day(L.ds(new Date(n.at)))}</span></div><div style="margin-top:4px;font-size:17px;white-space:pre-wrap">${ment(n.text)}</div>${hitsMe(n) ? '<div class="red b s">তোমাকে মেনশন করেছে</div>' : ''}${isMe(n.p) ? `<button class="link" data-a="ask" data-k="notice" data-v="${n.id}">মুছো</button>` : ''}</article>`).join('') || '<p class="item g">এই মাসে এখনো কোনো নোটিশ নেই।</p>'}</main>${cur === today().slice(0, 7) ? comp('notice', 'নোটিশ লেখো, @ দিয়ে মেনশন') : ''}` + nav('notice');
+};
+V.chat = () => {
+  const list = S.chats.filter(c => c.room === room).sort((a, b) => a.at - b.at);
+  return head('চ্যাট') + `<div class="chips tabs">${[['group', 'গ্রুপ'], ...S.people.filter(p => !isMe(p.id)).map(p => [p.id, esc(p.name)])].map(([k, t]) => `<button data-a="room" data-v="${k}" aria-pressed="${k === room}">${k === 'group' ? '' : sq(k)}${t}${k !== room && newChat(k) ? '<span class="sq" style="border-radius:50%;width:9px;height:9px;background:var(--red)" aria-label="নতুন"></span>' : ''}</button>`).join('')}</div>
+  <main id="msgs" style="padding-top:16px">${list.map(c => c.poke ? `<div class="poke">${isMe(c.p) ? `তুমি ${esc(P(c.room).name)}কে খোঁচা দিয়েছ` : `${esc(P(c.p).name)} তোমাকে খোঁচা দিয়েছে`}<div class="g" style="font-size:16px;font-weight:400">${esc(c.text)} ${when(c.at)}</div></div>` : `<div class="msg ${isMe(c.p) ? 'me' : ''}">${isMe(c.p) ? '' : `<div class="row b s" style="gap:6px">${sq(c.p)}${esc(P(c.p).name)}</div>`}<div class="bub">${ment(c.text)}</div><div class="tm">${when(c.at)}</div></div>`).join('') || '<p class="g">এখনো কোনো মেসেজ নেই।</p>'}</main>
+  ${room === 'group' ? '' : `<div style="flex:none;padding:0 20px 10px"><button class="btn m w" data-a="poke" data-v="${room}">খোঁচা দাও</button></div>`}${comp('chat', 'মেসেজ লেখো')}` + nav('chat');
+};
+
+const PR = [['poke', 'খোঁচা', 'রাফি তোমাকে খোঁচা দিয়েছে', 'পড়তে বসো!'], ['msg', 'মেসেজ', 'নাদিয়া', 'আজ রাতে একসাথে পড়বে?'], ['mention', 'মেনশন', 'রাফি তোমাকে মেনশন করেছে', 'Listening Section 2 কাল শেষ দিন।'], ['task', 'নতুন টাস্ক', 'নতুন টাস্ক', 'Listening Section 4, ২ ঘণ্টা'], ['notice', 'নতুন নোটিশ', 'নাদিয়া নোটিশ দিয়েছে', 'শুক্রবার রাত ৯টায় একসাথে Speaking।'], ['due', 'কাল ডেডলাইন', 'কাল শেষ দিন', 'Listening Section 2 এখনো বাকি।'], ['done', 'কেউ টাস্ক শেষ করলে', 'তানভীর টাস্ক শেষ করেছে', 'Reading Passage 3'], ['log', 'কেউ পড়ার লগ দিলে', 'রাফি আজ পড়েছে', 'Writing Task 1, ১ ঘণ্টা ৩০ মিনিট']];
+function phone() { // what on this phone can block notifications
+  if (!N) return ''; let s; try { s = JSON.parse(N.status()); } catch { return ''; }
+  const line = (ok, t, y, n) => `<div class="kv"><span>${t}</span><b class="${ok ? '' : 'red'}">${ok ? y : n}</b></div>`, gone = Date.now() - s.due > 15e3, sec = Math.round((s.got - s.due) / 1000);
+  const last = !s.due ? '' : s.got ? line(sec < 15, 'শেষ পরীক্ষা', 'ঠিক সময়ে এসেছে', `${dur(sec / 60 < 1 ? 1 : sec / 60)} দেরিতে এসেছে`) : gone ? line(false, 'শেষ পরীক্ষা', '', 'ফোন আটকে দিয়েছে') : line(true, 'শেষ পরীক্ষা', 'অপেক্ষা চলছে', '');
+  return `<div class="item" style="padding:16px 0"><h2 class="big" style="margin-bottom:8px">অ্যাপ বন্ধ থাকলে নোটিফিকেশন আসে না?</h2>
+  ${last}${line(s.notes, 'নোটিফিকেশনের অনুমতি', 'আছে', 'নেই')}${line(s.loud === -1 || s.loud >= 3, 'শব্দের অনুমতি', 'আছে', 'নেই')}${line(!s.limited, 'পেছনে চলার অনুমতি', 'আছে', 'নেই')}${line(s.exact, 'সময়মতো চালু হওয়া', 'পারবে', 'পারবে না')}${line(s.free, 'ব্যাটারি সীমা', 'নেই', 'আছে')}
+  <button class="btn p w" data-a="native" data-v="battery" style="margin-top:6px">১. ব্যাটারি সীমা তুলে দাও</button><button class="btn w" data-a="native" data-v="autostart" style="margin-top:10px">২. অটোস্টার্ট চালু করো</button><button class="btn w" data-a="native" data-v="settings" style="margin-top:10px">৩. অ্যাপের সব সেটিংস</button>
+  ${s.token === undefined ? '' : `<h2 class="big" style="margin:20px 0 4px">ইন্টারনেট থেকে নোটিফিকেশন</h2>${s.token ? `<p class="g">এই ফোনের কোড তৈরি আছে।</p><button class="btn w" data-a="copy" style="margin-top:10px">ফোনের কোড কপি করো</button>` : `<p class="red">কোড এখনো তৈরি হয়নি। ইন্টারনেট চালু করে অ্যাপটা আবার খোলো।</p><p class="g s">${esc(s.pushError)}</p>`}`}
+  <p class="g s" style="margin-top:10px">${esc(s.phone)}<br>ভার্সন ${esc(s.version)}</p></div>`;
+}
+V.settings = () => head('নোটিফিকেশন', '', 1) + `<main><p class="g" style="margin-bottom:14px">কোনটায় শব্দ হবে তুমি ঠিক করো। এটা শুধু তোমার ফোনের জন্য।</p>
+  ${PR.map(([k, t]) => `<div class="row" style="padding:10px 0;border-top:1px solid var(--line)"><span class="f1 b" style="font-size:17px;line-height:1.3">${t}</span><div class="seg t" role="group" aria-label="${t}">${['শব্দ', 'নীরব', 'বন্ধ'].map((n, i) => `<button data-a="pref" data-k="${k}" data-v="${i}" aria-pressed="${S.prefs[k] === i}">${n}</button>`).join('')}</div></div>`).join('')}
+  <div class="item" style="padding:16px 0"><label for="test">পরীক্ষা করে দেখো</label><select id="test">${PR.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select><button class="btn w" data-a="test" style="margin-top:10px">৫ সেকেন্ড পরে পাঠাও</button><p class="g s" style="margin-top:6px">চেপে অ্যাপ থেকে বেরিয়ে যাও, তাহলে আসল নোটিফিকেশনের মতো দেখবে।</p></div>
+  ${phone()}
+  <div class="item"><button class="link" data-a="ask" data-k="demo">ডেমো আবার শুরু থেকে</button></div></main>`;
+
+V.login = () => `<main style="padding-top:56px;padding-bottom:28px;display:flex;flex-direction:column"><div class="logo" aria-hidden="true">${[3, 2, 3, 1, 2].map((w, i) => `<span style="flex:${w};background:${COL[i]}"></span>`).join('')}</div>
+  <h1 style="margin-top:28px;font-size:40px;line-height:1.2;font-weight:700">Ebar Serious!</h1><p class="g" style="margin-bottom:24px;font-size:18px">কে কতদূর এগোল, সবাই দেখি।</p>
+  <form data-f="login" style="flex:1">${F('a-n', 'নাম', '', 'যেমন: শিহান', 'maxlength="20"')}${F('a-p', 'পাসওয়ার্ড', '', '', 'type="password"')}${F('a-c', 'গ্রুপ কোড', '', 'শুধু প্রথমবার লাগবে')}
+  <p class="g">এটা ডেমো, তাই নামটা দিলেই হবে। বাকি ঘর ফাঁকা রাখো। বন্ধুরা আর তাদের তথ্য সব উদাহরণ।</p><button class="btn p" style="margin-top:auto">ঢুকে পড়ো</button></form></main>`;
+
+const SH = {};
+SH.panel = ({ id, p }) => {
+  const t = T(id); if (!t) return ''; const me = isMe(p), d = L.doneLog(S, p, id), mins = L.minsOn(S, p, id), ls = S.logs.filter(l => l.p === p && l.task === id), keys = ls.filter(l => l.key), going = L.isGoing(S, p, id), mine = L.isDone(S, S.me, id), first = [...ls.map(l => l.date), ...S.starts.filter(s => s.p === p && s.task === id).map(s => L.ds(new Date(s.at)))].sort()[0];
+  const prev = S.logs.filter(l => l.p === p && l.done && l.task !== id && (!d || l.date < d.date || (l.date === d.date && l.at < d.at))).sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at)[0];
+  return `<div class="row sp"><div class="row b" style="gap:8px">${sq(p)}${nm(p)}: ${d ? 'শেষ' : going ? 'এখন চলছে' : me ? 'শুরু করোনি' : 'শুরু করেনি'}</div><button class="btn i" data-a="close" aria-label="বন্ধ করো">${I('M6 6l12 12M18 6L6 18', 20, 2)}</button></div>
+  <h1 style="font-size:28px;line-height:1.25;font-weight:700">${esc(t.name)}</h1>
+  <div class="row" style="align-items:baseline;margin-top:10px;flex-wrap:wrap"><span style="font-size:36px;line-height:1.1;font-weight:700">${dur(mins)}</span><span class="g">ধরা আছে ${bn(t.h)} ঘণ্টা</span></div>
+  <div class="fill" style="height:34px;margin:10px 0 14px"><i style="width:${d ? 100 : Math.min(100, mins / t.h / 60 * 100)}%;background:${col(p)}"></i></div>
+  ${first ? `<div class="kv"><span class="g">শুরু</span><b>${day(first)}</b></div>` : ''}${d ? `<div class="kv"><span class="g">শেষ</span><b>${day(d.date)}</b></div>` : ''}${t.due ? `<div class="kv"><span class="g">ডেডলাইন</span><b class="${!d && t.due < today() ? 'red' : ''}">${day(t.due)}</b></div>` : ''}
+  ${t.link ? `<a class="btn" href="${esc(t.link)}" target="_blank" rel="noopener" style="margin:4px 0 14px">${I(DRV, 18, 2)}রিসোর্স খোলো (${kind(t.link)})</a>` : ''}
+  ${t.note ? `<p style="margin-bottom:14px"><b class="b">সবার জন্য কথা</b><br>${esc(t.note)}</p>` : ''}
+  ${keys.length ? `<p style="margin-bottom:14px"><b class="b">মূল কথা</b><br>${keys.map(l => esc(l.key)).join('<br>')}</p>` : ''}
+  ${prev ? `<p style="margin-bottom:14px"><b class="b">আগের শেষ করা টাস্ক</b><br>${esc(T(prev.task).name)}, ${day(prev.date)}, ${dur(L.minsOn(S, p, prev.task))}</p>` : ''}
+  <b class="b">কে কোথায়</b>${S.people.map(q => `<div class="row" style="gap:8px;padding:3px 0">${sq(q.id)}<span class="f1">${nm(q.id)}</span><span class="g">${L.isDone(S, q.id, id) ? 'শেষ, ' + dur(L.minsOn(S, q.id, id)) : L.isGoing(S, q.id, id) ? 'চলছে, ' + dur(L.minsOn(S, q.id, id)) : 'বাকি'}</span></div>`).join('')}
+  <div class="${me || mine ? '' : 'two'}" style="margin-top:18px">${mine ? '' : L.isGoing(S, S.me, id) ? `<button class="btn p w" data-a="logtask" data-v="${id}">লগ দাও</button>` : `<button class="btn p w" data-a="start" data-v="${id}">${me ? 'শুরু করি' : 'আমিও শুরু করি'}</button>`}${me ? '' : `<button class="btn w" data-a="poke" data-v="${p}">খোঁচা দাও</button>`}</div>
+  ${isMe(t.by) ? `<div class="row" style="gap:20px;margin-top:8px"><button class="link" data-a="edittask" data-v="${id}">টাস্ক বদলাও</button><button class="link" data-a="ask" data-k="task" data-v="${id}">টাস্ক মুছো</button></div>` : `<p class="g s" style="margin-top:10px">যোগ করেছে ${nm(t.by)}</p>`}`;
+};
+SH.goal = () => `<div class="row sp" style="margin-bottom:12px"><h1 style="font-size:24px">গ্রুপের লক্ষ্য</h1><button class="btn i" data-a="close" aria-label="বন্ধ করো">${I('M6 6l12 12M18 6L6 18', 20, 2)}</button></div><form data-f="goal">${F('g-n', 'লক্ষ্যের নাম', S.goal.name, 'যেমন: IELTS', 'maxlength="30"')}${F('g-e', 'শেষ দিন', S.goal.end, '', 'type="date"', 'ফাঁকা রাখলে কোনো শেষ সীমা থাকবে না।')}
+  <label class="check"><input type="checkbox" id="g-on" ${S.weekly.on ? 'checked' : ''}>সাপ্তাহিক ঘণ্টার লক্ষ্য</label>${F('g-h', 'সপ্তাহে কত ঘণ্টা', bn(S.weekly.h), '', 'inputmode="decimal"')}${F('g-d', 'গ্রুপের ড্রাইভ লিংক', S.drive, 'https://drive.google.com/...', 'inputmode="url"')}<button class="btn p">সবার জন্য সেভ করো</button></form>`;
+SH.ask = ({ k, v }) => `<h1 style="font-size:24px">${{ log: 'লগটা মুছবে?', notice: 'নোটিশটা মুছবে?', task: 'টাস্কটা মুছবে?', demo: 'ডেমো শুরু থেকে?' }[k]}</h1><p style="margin:6px 0 18px">${{ log: 'এর ঘণ্টা আর XP চলে যাবে।', notice: 'সবার বোর্ড থেকে চলে যাবে।', task: 'সবার এই টাস্কের লগ, ঘণ্টা আর XP চলে যাবে।', demo: 'তুমি যা যা লিখেছ সব মুছে যাবে।' }[k]}</p><div class="two"><button class="btn" data-a="close">থাক</button><button class="btn p" data-a="del" data-k="${k}" data-v="${v || ''}">${k === 'demo' ? 'শুরু করো' : 'মুছো'}</button></div>`;
+SH.gain = ({ x, up, lv, name }) => `<div style="text-align:center;padding:12px 0"><div class="g big">${esc(name)}</div><div style="font-size:64px;line-height:1.1;font-weight:700">+${bn(x)} XP</div>${up ? `<div style="font-size:24px;font-weight:700;margin-top:6px">লেভেল ${bn(lv)}!</div>` : ''}</div><button class="btn p w" data-a="close" style="margin-top:14px">ঠিক আছে</button>`;
+SH.reset = ({ id }) => `<h1 style="font-size:24px">${esc(poss(P(id).name))} রিসেট লিংক</h1><p style="margin:6px 0 18px">আসল অ্যাপে এখানে একটা লিংক তৈরি হবে। সেটা একবার কাজ করবে, আর ১ ঘণ্টা পরে বাতিল হবে। ডেমোতে কোনো লিংক বানানো হয় না। কে কার জন্য বানিয়েছে, তা নোটিশ বোর্ডে সবাই দেখবে।</p><button class="btn p w" data-a="close">ঠিক আছে</button>`;
+
+let tt; function toast(t) { $('#toast').textContent = t; clearTimeout(tt); tt = setTimeout(() => $('#toast').textContent = '', 2600); }
+const N = window.Native; // the Android side; missing in a normal browser
+function notify(k, title, body, wait = 0) { const m = S.prefs[k]; if (m === 2) return false; if (N) N.notify(title, body, m === 0, wait); else setTimeout(() => toast(title + ': ' + body), wait); return true; }
+
+let lastKey = '';
+function render(top) {
+  const c = S.in ? stack[stack.length - 1] : { s: 'login' }, key = c.s + (c.id || '') + (c.s === 'chat' ? room : ''), y = $('#app main')?.scrollTop || 0;
+  if (c.s === 'notice') { S.seenNotice = Date.now(); save(); }
+  if (c.s === 'chat') { S.seenChat[room] = Date.now(); save(); }
+  $('#app').innerHTML = V[c.s](c);
+  const m = $('#app main'); if (c.s === 'chat') m.scrollTop = m.scrollHeight; else if (key === lastKey && !top) m.scrollTop = y;
+  lastKey = key; drawSheet(); live();
+}
+function drawSheet() { const h = sheet && SH[sheet.s](sheet); if (h) $('#toast').textContent = ''; $('#sheet').innerHTML = h ? `<div class="sh" role="dialog" aria-modal="true">${h}</div>` : ''; }
+const go = (s, x = {}) => { sheet = null; stack.push({ s, ...x }); render(1); };
+const tab = s => { sheet = null; editing = null; stack = s === 'board' ? [{ s }] : [{ s: 'board' }, { s }]; render(1); };
+window.goBack = () => { if (sheet) { sheet = null; drawSheet(); return true; } if (S.in && stack.length > 1) { const c = stack.pop(); if (c.s === 'log' && editing) { editing = null; draft.log = null; } if (c.s === 'newtask') draft.task = null; render(1); return true; } return false; };
+
+const entry = () => { const d = draft.log, h = num(d.h); return { id: editing || 'new', p: S.me, task: logMode === 'extra' ? null : d.task, min: Math.round(h * 60), date: d.date, at: Date.now(), key: d.key.trim(), stuck: d.stuck.trim(), done: logMode !== 'extra' && d.done }; };
+const withLog = e => ({ ...S, logs: [...S.logs.filter(l => l.id !== e.id), e] });
+function live() { // live XP lines on the two forms
+  const x = $('#xp'), t = $('#txp');
+  if (x) {
+    const e = entry(), ok = e.min > 0 && e.min <= 960, task = T(e.task); $('#est').textContent = task ? `টাস্কের জন্য ধরা আছে ${bn(task.h)} ঘণ্টা${L.minsOn(S, S.me, task.id) ? `, আগে দিয়েছ ${dur(L.minsOn(S, S.me, task.id))}` : ''}` : 'প্রতি ৩০ মিনিটে ৫ XP, দিনে সর্বোচ্চ ২০';
+    if (!ok) { x.innerHTML = `<span class="g">ঘণ্টা লিখলে এখানে XP দেখাবে।</span>`; return; }
+    const g = L.xp(withLog(e), S.me) - L.xp(S, S.me), q = task && e.done && L.taskXP(withLog(e), S.me, task);
+    x.innerHTML = `<div style="font-size:40px;line-height:1.1;font-weight:700">${g < 0 ? '−' : '+'}${bn(Math.abs(g))} XP</div><div class="g">${q ? ['টাস্ক ' + bn(q.base), q.early && 'ডেডলাইনের আগে ' + bn(q.early), q.fast && 'কম সময়ে ' + bn(q.fast)].filter(Boolean).join(', ') + (!q.fast && !e.key && L.minsOn(withLog(e), S.me, task.id) < task.h * 60 ? '। মূল কথা লিখলে কম সময়ের বোনাস পাবে।' : '') : task ? 'টাস্ক শেষ করলে XP পাবে।' : 'অতিরিক্ত অনুশীলন'}</div>`;
+  }
+  if (t) { const h = num($('#t-h').value), b = Math.max(10, Math.round(h * 10)), z = Math.round(b * .2); t.innerHTML = h > 0 ? `<b style="font-size:20px">${bn(b)} XP</b><div class="g">${$('#t-due').value ? `ডেডলাইনের মধ্যে শেষ করলে ${bn(z)}, ` : ''}কম সময়ে করলে আরও ${bn(z)}।</div>` : '<span class="g">ঘণ্টা লিখলে এখানে XP দেখাবে।</span>'; }
+}
+const err = (id, m) => { $('#' + id + '-e').textContent = m; $('#' + id).focus(); return false; };
+
+const A = {
+  back: () => goBack(), close: () => { sheet = null; drawSheet(); }, tab: d => { if (d.v === 'log' && editing) draft.log = null; tab(d.v); }, go: d => go(d.v), person: d => go('person', { id: d.v }),
+  panel: d => { sheet = { s: 'panel', id: d.v, p: d.p }; drawSheet(); }, goal: () => { sheet = { s: 'goal' }; drawSheet(); }, ask: d => { sheet = { s: 'ask', k: d.k, v: d.v }; drawSheet(); },
+  reset: d => { sheet = { s: 'reset', id: d.v }; drawSheet(); }, done: () => { showDone = !showDone; render(); }, newtask: () => { draft.task = null; go('newtask'); }, edittask: d => { draft.task = null; go('newtask', { id: d.v }); },
+  mode: d => { logMode = d.v; render(); }, hours: d => { $('#l-h').value = draft.log.h = d.v === '.৫' ? '০.৫' : d.v; $('#l-h-e').textContent = ''; live(); },
+  logtask: d => { editing = null; logMode = 'task'; draft.log = { task: d.v, h: '', key: '', stuck: '', done: !!d.d, date: today() }; tab('log'); },
+  editlog: d => { editing = d.v; draft.log = null; logMode = S.logs.find(l => l.id === d.v).task ? 'task' : 'extra'; go('log'); },
+  start: d => { S.starts.push({ p: S.me, task: d.v, at: Date.now() }); save(); render(); toast('শুরু হলো। পড়া শেষে লগ দিও।'); },
+  poke: d => {
+    const last = Math.max(0, ...S.chats.filter(c => c.poke && c.p === S.me && c.room === d.v).map(c => c.at)), w = Math.ceil((last + 36e5 - Date.now()) / 6e4);
+    if (w > 0) return toast(`আবার খোঁচা দিতে পারবে ${bn(w)} মিনিট পরে`);
+    S.chats.push({ id: uid(), room: d.v, p: S.me, at: Date.now(), text: 'পড়তে বসো!', poke: true }); save(); if (!sheet) render(); toast(`${P(d.v).name}কে খোঁচা দিয়েছ`);
+  },
+  dm: d => { room = d.v; draft.chat = ''; tab('chat'); }, room: d => { room = d.v; draft.chat = ''; render(1); }, month: d => { month = d.v; render(1); },
+  mention: d => { const i = $('.comp input'); i.value = i.value.replace(/@[^\s@]*$/, '@' + d.v + ' '); draft[i.id] = i.value; $('#sug').hidden = true; i.focus(); },
+  pref: d => { S.prefs[d.k] = +d.v; save(); render(); },
+  test: () => { const [k, , t, b] = PR.find(p => p[0] === $('#test').value); if (N) N.allow(); toast(notify(k, t, b, 5000) ? 'আসছে ৫ সেকেন্ড পরে' : 'এটা বন্ধ করা আছে'); },
+  copy: () => { N.copy(JSON.parse(N.status()).token); toast('কপি হয়েছে'); }, native: d => N[d.v](),
+  del: ({ k, v }) => {
+    if (k === 'demo') { S = seed(); stack = [{ s: 'board' }]; draft = {}; room = 'group'; }
+    if (k === 'log') S.logs = S.logs.filter(l => l.id !== v); if (k === 'notice') S.notices = S.notices.filter(n => n.id !== v);
+    if (k === 'task') { S.tasks = S.tasks.filter(t => t.id !== v); S.logs = S.logs.filter(l => l.task !== v); S.starts = S.starts.filter(s => s.task !== v); draft.log = null; }
+    sheet = null; save(); render();
+  }
+};
+document.addEventListener('click', e => {
+  if (e.target.id === 'sheet') return A.close();
+  const b = e.target.closest('[data-a]'); if (b && !b.disabled) { if (b.tagName === 'A') e.preventDefault(); A[b.dataset.a](b.dataset); }
+});
+document.addEventListener('input', e => {
+  const i = e.target, v = i.type === 'checkbox' ? i.checked : i.value, er = $('#' + i.id + '-e'); if (er) er.textContent = '';
+  if (i.id.startsWith('l-') && draft.log) draft.log[i.id.slice(2)] = v;
+  if (i.id.startsWith('t-')) draft.task = { name: $('#t-name').value, link: $('#t-link').value, h: $('#t-h').value, due: $('#t-due').value, note: $('#t-note').value };
+  if (i.id === 'notice' || i.id === 'chat') { draft[i.id] = v; const m = v.match(/@([^\s@]*)$/), s = $('#sug'), o = m ? ['সবাই', ...S.people.filter(p => !isMe(p.id)).map(p => p.name)].filter(n => n.startsWith(m[1])) : []; s.hidden = !o.length; s.innerHTML = o.map(n => `<button type="button" data-a="mention" data-v="${esc(n)}">@${esc(n)}</button>`).join(''); }
+  live();
+});
+document.addEventListener('submit', e => {
+  e.preventDefault(); const f = e.target.dataset.f, val = id => $('#' + id).value.trim();
+  if (f === 'login') { const n = val('a-n'); if (!n) return err('a-n', 'নাম দাও'); if (/[\s@]/.test(n)) return err('a-n', 'নামটা এক শব্দে দাও'); if (S.people.some(p => p.id !== S.me && p.name === n)) return err('a-n', 'এই নামে একজন আছে'); const old = P(S.me).name; S.notices.forEach(x => x.text = x.text.split('@' + old).join('@' + n)); P(S.me).name = n; S.in = true; save(); if (N) N.allow(); return tab('board'); }
+  if (f === 'task') {
+    const h = num(val('t-h')), link = url(val('t-link')), id = e.target.dataset.v; if (!val('t-name')) return err('t-name', 'টাস্কের নাম দাও'); if (link === null) return err('t-link', 'লিংকটা ঠিক নেই'); if (!(h > 0 && h <= 100)) return err('t-h', '০.১ থেকে ১০০');
+    const x = { name: val('t-name'), link, h, due: val('t-due') || null, note: val('t-note') };
+    if (id) Object.assign(T(id), x); else S.tasks.push({ id: uid(), ...x, by: S.me, at: Date.now() });
+    draft.task = null; save(); tab('tasks'); return toast(id ? 'সেভ হয়েছে' : 'সবার জন্য যোগ হয়েছে');
+  }
+  if (f === 'log') {
+    const n = entry(); if (!(n.min > 0 && n.min <= 960)) return err('l-h', '০.১ থেকে ১৬ ঘণ্টার মধ্যে লেখো');
+    const old = S.logs.find(l => l.id === n.id), b = L.xp(S, S.me); if (old) n.at = old.at; else n.id = uid();
+    S = withLog(n); const a = L.xp(S, S.me); draft.log = null; editing = null; logMode = 'task'; save(); tab('board');
+    if (a > b) { sheet = { s: 'gain', x: a - b, up: L.level(a) > L.level(b), lv: L.level(a), name: n.task ? T(n.task).name : 'অতিরিক্ত অনুশীলন' }; drawSheet(); } else toast('সেভ হয়েছে'); return;
+  }
+  if (f === 'goal') { const h = num(val('g-h')), d = url(val('g-d')); if (d === null) return err('g-d', 'লিংকটা ঠিক নেই'); if ($('#g-on').checked && !(h > 0 && h <= 168)) return err('g-h', '১ থেকে ১৬৮'); S.goal = { name: val('g-n'), end: val('g-e') }; S.weekly = { on: $('#g-on').checked, h: h > 0 ? h : S.weekly.h }; S.drive = d; sheet = null; save(); render(); return toast('সেভ হয়েছে'); }
+  if (f === 'notice' || f === 'chat') { const t = val(f); if (!t) return; if (f === 'notice') { S.notices.push({ id: uid(), p: S.me, at: Date.now(), text: t }); month = null; } else S.chats.push({ id: uid(), room, p: S.me, at: Date.now(), text: t }); draft[f] = ''; save(); render(1); if (f === 'chat') $('#chat').focus(); }
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && !sheet) render(); });
+render();

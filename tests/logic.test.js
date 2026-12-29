@@ -1,0 +1,17 @@
+const L=require('../app/src/main/assets/logic.js'),a=require('assert');global.L=L;
+const S=()=>({people:[{id:'a'},{id:'b'}],starts:[],logs:[],tasks:[{id:'1',h:2,due:'2027-01-05'},{id:'2',h:.5,due:null}]});
+let n=0;const lg=(p,task,min,date,x={})=>({id:++n,p,task,min,date,key:'',done:false,...x});
+let s=S();s.logs=[lg('a','1',60,'2027-01-01'),lg('a','1',30,'2027-01-02',{done:true,key:'k'})];
+a.deepEqual(L.taskXP(s,'a',s.tasks[0]),{base:20,early:4,fast:4});a.equal(L.xp(s,'a'),28);a.equal(L.pct(s,'a'),50);
+s.logs[1].key='';a.equal(L.taskXP(s,'a',s.tasks[0]).fast,0,'no key points, no speed bonus');
+s.logs[1].key='k';s.logs[1].min=60;a.equal(L.taskXP(s,'a',s.tasks[0]).fast,0,'exactly on estimate');
+s.logs[1].date='2027-01-05';a.equal(L.taskXP(s,'a',s.tasks[0]).early,4);s.logs[1].date='2027-01-06';a.equal(L.taskXP(s,'a',s.tasks[0]).early,0);
+s.logs.push(lg('a','2',30,'2027-01-06',{done:true}));a.equal(L.taskXP(s,'a',s.tasks[1]).base,10,'minimum');a.equal(L.taskXP(s,'a',s.tasks[1]).early,0);
+let g=L.gap(s,'b');a.equal(g.p.id,'a');a.equal(g.h,2.5);a.equal(L.gap(s,'a'),null);
+s=S();s.logs=[lg('a',null,29,'2027-01-01')];a.equal(L.xp(s,'a'),0);s.logs.push(lg('a',null,31,'2027-01-01'));a.equal(L.xp(s,'a'),10);s.logs.push(lg('a',null,600,'2027-01-01'));a.equal(L.xp(s,'a'),20,'daily cap');
+s=S();for(let i=0;i<14;i++)s.logs.push(lg('a','1',10,L.add('2026-12-25',i)));a.equal(L.xp(s,'a'),60);a.equal(L.streak(s,'a','2027-01-08'),14);a.equal(L.streak(s,'a','2027-01-09'),0);
+a.equal(L.weekStart('2026-12-30'),'2026-12-26');a.equal(L.weekStart('2026-12-26'),'2026-12-26');a.equal(L.weekStart('2027-01-01'),'2026-12-26');
+a.equal(L.num('১.৫'),1.5);a.equal(L.num('2'),2);a(isNaN(L.num('abc')));a(isNaN(L.num('')));a.equal(L.level(0),1);a.equal(L.level(100),2);
+eval(require('fs').readFileSync(__dirname+'/../app/src/main/assets/seed.js','utf8')+';globalThis.seed=seed');const T=L.ds(new Date());
+const d=seed();for(const p of L.rank(d))console.log(p.name,L.pct(d,p.id)+'%',L.xp(d,p.id)+'xp','lv'+L.level(L.xp(d,p.id)),L.weekMin(d,p.id,T)+'m','late',L.late(d,p.id,T).length,'streak',L.streak(d,p.id,T));
+const q=L.gap(d,'me');console.log('gap',q.p.name,q.tasks.length,q.h);console.log('ALL OK');
