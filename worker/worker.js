@@ -43,9 +43,9 @@ async function all(env, from, field, value) { // whole small list, or only rows 
 }
 
 // kind = which of the 8 sound settings applies. Each phone chose 0 sound, 1 silent, 2 off.
-async function deliver(env, list) { // list: [{to, kind, title, body, data}]
-  const phones = await all(env, 'devices'), jobs = [];
-  for (const n of list) for (const d of phones.filter(d => d.m === n.to)) {
+async function deliver(env, list, phones) { // list: [{to, kind, title, body, data}], with phone for one phone only
+  phones ||= await all(env, 'devices'); const jobs = [];
+  for (const n of list) for (const d of phones.filter(d => d.m === n.to && (!n.phone || n.phone === d.id))) {
     const how = d.prefs?.[n.kind] ?? 0; if (how === 2) continue;
     jobs.push(call(env, `https://fcm.googleapis.com/v1/projects/${PROJECT}/messages:send`, { method: 'POST', body: JSON.stringify({ message: { token: d.token, notification: { title: n.title, body: n.body.slice(0, 300) }, data: n.data, android: { priority: 'HIGH', ttl: '86400s', notification: { channel_id: how === 1 ? 'quiet' : 'loud' } } } }) })
       .then(r => { if (r.status === 404) return call(env, API + d._, { method: 'DELETE' }); if (!r.ok) console.log('send failed', r.status); })); // 404: the app was removed from that phone
@@ -90,9 +90,19 @@ export default {
       return Response.json({ sent }, { headers: cors });
     } catch (e) { console.log(e.message); return new Response('error', { status: 500, headers: cors }); }
   },
-  async scheduled(_, env) { // every evening: tasks due tomorrow, Bangladesh time
-    const day = new Date(Date.now() + 6 * 36e5 + 864e5).toISOString().slice(0, 10), people = await all(env, 'members'), notes = [];
-    for (const t of await all(env, 'tasks', 'due', day)) { const done = new Set((await all(env, 'logs', 'task', t.id)).filter(l => l.done).map(l => l.p)); for (const p of people) if (!done.has(p.id)) notes.push({ to: p.id, kind: 'due', title: 'কাল শেষ দিন', body: `${t.name} এখনো বাকি।`, data: { go: 'tasks' } }); }
-    if (notes.length) await deliver(env, notes);
+  async scheduled(event, env) { // every hour: whose chosen reminder time is it? (Bangladesh time)
+    const now = event.scheduledTime + 6 * 36e5, hour = new Date(now).getUTCHours(), phones = await all(env, 'devices');
+    const due = phones.filter(d => (d.prefs?.at ?? 19) === hour && d.prefs?.due !== 2 && (d.prefs?.days ?? [1]).length); if (!due.length) return;
+    const people = await all(env, 'members'), notes = [];
+    for (const n of [0, 1, 2]) {
+      const want = due.filter(d => (d.prefs?.days ?? [1]).includes(n) && people.some(p => p.id === d.m)); if (!want.length) continue;
+      const left = {}; // member -> names of unfinished tasks
+      for (const t of await all(env, 'tasks', 'due', new Date(now + n * 864e5).toISOString().slice(0, 10))) {
+        const done = new Set((await all(env, 'logs', 'task', t.id)).filter(l => l.done).map(l => l.p));
+        for (const m of new Set(want.map(d => d.m))) if (!done.has(m)) (left[m] ||= []).push(t.name);
+      }
+      for (const d of want) if (left[d.m]) notes.push({ to: d.m, phone: d.id, kind: 'due', title: ['আজ', 'কাল', 'পরশু'][n] + ' শেষ দিন', body: left[d.m].join(', ') + ' এখনো বাকি।', data: { go: 'tasks' } });
+    }
+    if (notes.length) await deliver(env, notes, phones);
   }
 };

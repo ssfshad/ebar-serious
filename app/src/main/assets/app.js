@@ -3,9 +3,9 @@ const COL = ['#66829c', '#b07f63', '#5f806b', '#bd9d52', '#9c7480', '#4f8a8b', '
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const { bn, num } = L, today = () => L.ds(new Date());
 // Shared things come from DB (Firebase). Only these three stay on this phone alone:
-const LOCAL = { prefs: { poke: 0, msg: 0, mention: 0, task: 0, notice: 0, due: 0, done: 1, log: 1 }, seenNotice: 0, seenChat: {} };
+const LOCAL = { prefs: { poke: 0, msg: 0, mention: 0, task: 0, notice: 0, due: 0, done: 1, log: 1, at: 19, days: [1] }, seenNotice: 0, seenChat: {} };
 let S = { ready: false, in: false, me: null, people: [], goal: { name: '', end: '' }, weekly: { on: false, h: 15 }, drive: '', code: '', tasks: [], logs: [], starts: [], notices: [], chats: [], ...LOCAL };
-try { Object.assign(S, JSON.parse(localStorage.getItem(KEY))); } catch { }
+try { const o = JSON.parse(localStorage.getItem(KEY)); Object.assign(S, o, { prefs: { ...LOCAL.prefs, ...o.prefs } }); } catch { }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ prefs: S.prefs, seenNotice: S.seenNotice, seenChat: S.seenChat })); } catch { } };
 // Shows a change at once and sends it. If the server refuses it, DB puts the old value back.
 const send = (promise, note) => { promise.then(() => note && push(note)).catch(e => { console.warn(e); toast(e.code === 'permission-denied' ? 'সেভ হয়নি, অনুমতি নেই' : 'সেভ হয়নি, আবার চেষ্টা করো'); }); };
@@ -139,7 +139,7 @@ V.chat = () => {
   ${room === 'group' ? '' : `<div style="flex:none;padding:0 20px 10px"><button class="btn m w" data-a="poke" data-v="${room}">খোঁচা দাও</button></div>`}${comp('chat', 'মেসেজ লেখো')}` + nav('chat');
 };
 
-const PR = [['poke', 'খোঁচা', 'রাফি তোমাকে খোঁচা দিয়েছে', 'পড়তে বসো!'], ['msg', 'মেসেজ', 'নাদিয়া', 'আজ রাতে একসাথে পড়বে?'], ['mention', 'মেনশন', 'রাফি তোমাকে মেনশন করেছে', 'Listening Section 2 কাল শেষ দিন।'], ['task', 'নতুন টাস্ক', 'নতুন টাস্ক', 'Listening Section 4, ২ ঘণ্টা'], ['notice', 'নতুন নোটিশ', 'নাদিয়া নোটিশ দিয়েছে', 'শুক্রবার রাত ৯টায় একসাথে Speaking।'], ['due', 'কাল ডেডলাইন', 'কাল শেষ দিন', 'Listening Section 2 এখনো বাকি।'], ['done', 'কেউ টাস্ক শেষ করলে', 'তানভীর টাস্ক শেষ করেছে', 'Reading Passage 3'], ['log', 'কেউ পড়ার লগ দিলে', 'রাফি আজ পড়েছে', 'Writing Task 1, ১ ঘণ্টা ৩০ মিনিট']];
+const PR = [['poke', 'খোঁচা', 'রাফি তোমাকে খোঁচা দিয়েছে', 'পড়তে বসো!'], ['msg', 'মেসেজ', 'নাদিয়া', 'আজ রাতে একসাথে পড়বে?'], ['mention', 'মেনশন', 'রাফি তোমাকে মেনশন করেছে', 'Listening Section 2 কাল শেষ দিন।'], ['task', 'নতুন টাস্ক', 'নতুন টাস্ক', 'Listening Section 4, ২ ঘণ্টা'], ['notice', 'নতুন নোটিশ', 'নাদিয়া নোটিশ দিয়েছে', 'শুক্রবার রাত ৯টায় একসাথে Speaking।'], ['due', 'ডেডলাইন মনে করানো', 'কাল শেষ দিন', 'Listening Section 2 এখনো বাকি।'], ['done', 'কেউ টাস্ক শেষ করলে', 'তানভীর টাস্ক শেষ করেছে', 'Reading Passage 3'], ['log', 'কেউ পড়ার লগ দিলে', 'রাফি আজ পড়েছে', 'Writing Task 1, ১ ঘণ্টা ৩০ মিনিট']];
 function phone() { // what on this phone can block notifications
   if (!N) return ''; let s; try { s = JSON.parse(N.status()); } catch { return ''; }
   const line = (ok, t, y, n) => `<div class="kv"><span>${t}</span><b class="${ok ? '' : 'red'}">${ok ? y : n}</b></div>`, gone = Date.now() - s.due > 15e3, sec = Math.round((s.got - s.due) / 1000);
@@ -152,6 +152,10 @@ function phone() { // what on this phone can block notifications
 }
 V.settings = () => head('নোটিফিকেশন', '', 1) + `<main><p class="g" style="margin-bottom:14px">কোনটায় শব্দ হবে তুমি ঠিক করো। এটা শুধু তোমার ফোনের জন্য।</p>
   ${PR.map(([k, t]) => `<div class="row" style="padding:10px 0;border-top:1px solid var(--line)"><span class="f1 b" style="font-size:17px;line-height:1.3">${t}</span><div class="seg t" role="group" aria-label="${t}">${['শব্দ', 'নীরব', 'বন্ধ'].map((n, i) => `<button data-a="pref" data-k="${k}" data-v="${i}" aria-pressed="${S.prefs[k] === i}">${n}</button>`).join('')}</div></div>`).join('')}
+  <div class="item" style="padding:16px 0"><b class="big">ডেডলাইন কখন মনে করাবে?</b><p class="g">এটাও শুধু তোমার জন্য। ওই দিনের কোনো টাস্ক বাকি না থাকলে কিছু আসবে না।</p>
+  <label for="rem-at" style="margin-top:10px">কয়টায়</label><select id="rem-at">${[...Array(24).keys()].map(h => `<option value="${h}" ${h === S.prefs.at ? 'selected' : ''}>${clock(new Date(2027, 0, 1, h))}</option>`).join('')}</select>
+  <div class="chips" style="margin-top:10px" role="group" aria-label="কত দিন আগে">${['শেষ দিনেই', '১ দিন আগে', '২ দিন আগে'].map((t, i) => `<button data-a="remday" data-v="${i}" aria-pressed="${S.prefs.days.includes(i)}">${t}</button>`).join('')}</div>
+  ${S.prefs.due === 2 ? '<p class="red b s" style="margin-top:8px">ওপরে এটা বন্ধ করা আছে, তাই আসবে না।</p>' : S.prefs.days.length ? '' : '<p class="red b s" style="margin-top:8px">কোনো দিন বাছা নেই, তাই আসবে না।</p>'}</div>
   <div class="item" style="padding:16px 0"><label for="test">পরীক্ষা করে দেখো</label><select id="test">${PR.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select><button class="btn w" data-a="test" style="margin-top:10px">৫ সেকেন্ড পরে পাঠাও</button><p class="g s" style="margin-top:6px">চেপে অ্যাপ থেকে বেরিয়ে যাও, তাহলে আসল নোটিফিকেশনের মতো দেখবে।</p></div>
   ${phone()}
   <div class="item" style="padding:16px 0"><b class="big">বন্ধুকে যোগ করো</b><p class="g">এই গ্রুপ কোডটা শুধু নতুন কেউ যোগ দিলে লাগবে।</p><div style="font-size:30px;font-weight:700;letter-spacing:2px;margin:6px 0">${esc(S.code)}</div><button class="btn w" data-a="invite">কোডটা পাঠাও</button></div>
@@ -241,6 +245,7 @@ const A = {
   dm: d => { room = d.v; draft.chat = ''; tab('chat'); }, room: d => { room = d.v; draft.chat = ''; render(1); }, month: d => { month = d.v; render(1); },
   mention: d => { const i = $('.comp input'); i.value = i.value.replace(/@[^\s@]*$/, '@' + d.v + ' '); draft[i.id] = i.value; $('#sug').hidden = true; i.focus(); },
   pref: d => { S.prefs[d.k] = +d.v; save(); device(1); render(); },
+  remday: d => { const v = +d.v, l = S.prefs.days; S.prefs.days = l.includes(v) ? l.filter(x => x !== v) : [...l, v].sort(); save(); device(1); render(); },
   test: () => { const [k, , t, b] = PR.find(p => p[0] === $('#test').value); if (N) N.allow(); toast(notify(k, t, b, 5000) ? 'আসছে ৫ সেকেন্ড পরে' : 'এটা বন্ধ করা আছে'); },
   copy: () => { N.copy(JSON.parse(N.status()).token); toast('কপি হয়েছে'); }, native: d => N[d.v](),
   del: async ({ k, v }) => {
@@ -262,6 +267,7 @@ document.addEventListener('input', e => {
   if (i.id === 'notice' || i.id === 'chat') { draft[i.id] = v; const m = v.match(/@([^\s@]*)$/), s = $('#sug'), o = m ? ['সবাই', ...S.people.filter(p => !isMe(p.id)).map(p => p.name)].filter(n => n.startsWith(m[1])) : []; s.hidden = !o.length; s.innerHTML = o.map(n => `<button type="button" data-a="mention" data-v="${esc(n)}">@${esc(n)}</button>`).join(''); }
   live();
 });
+document.addEventListener('change', e => { if (e.target.id === 'rem-at') { S.prefs.at = +e.target.value; save(); device(1); toast('সেভ হয়েছে'); } });
 document.addEventListener('submit', e => {
   e.preventDefault(); const f = e.target.dataset.f, val = id => $('#' + id).value.trim();
   if (f === 'login' || f === 'reset') {

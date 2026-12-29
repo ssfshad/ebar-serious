@@ -43,6 +43,7 @@ with sp() as p:
     q.click('[data-v=battery]');q.click('[data-v=autostart]');q.select_option('#test','msg');q.click('[data-a=test]');assert q.evaluate('C.length')==3 and q.evaluate('C[2][3]')==5000,q.evaluate('C')
     q.locator('main').evaluate('e=>e.scrollTop=9999');q.wait_for_timeout(150);q.screenshot(path=O+'phone.png');q.evaluate('goBack()')
     q.click('[data-a=person][data-v=i]');q.locator('[data-a=reset]').click();q.wait_for_timeout(50);q.screenshot(path=O+'askreset.png');q.click('[data-a=del]');q.wait_for_timeout(80);q.click('[data-a=share]');assert 'ইমরানের' in q.evaluate('SHARED') and '/r#' in q.evaluate('SHARED') and 'c'*32 in q.evaluate('SHARED'),q.evaluate('SHARED')
+    q.evaluate('goBack()');q.evaluate('goBack()');q.click('[data-v=settings]');q.select_option('#rem-at','8');q.click('[data-a=remday][data-v="2"]');q.wait_for_timeout(60);assert q.evaluate('[DEV[1].at,DEV[1].days]')==[8,[1,2]];q.locator('#rem-at').scroll_into_view_if_needed();q.wait_for_timeout(2700);q.screenshot(path=O+'rem.png')
     q.evaluate("onPush('নাদিয়া','হাই',{go:'chat',room:'n'})");assert 'হাই' in q.inner_text('#toast');q.evaluate("LAUNCH={go:'chat',room:'n'};launched()");assert q.get_attribute('[data-a=room][data-v=n]','aria-pressed')=='true';q.close()
     g.set_viewport_size({'width':320,'height':640});
     for v in ['tasks','log','notice','chat','board']:

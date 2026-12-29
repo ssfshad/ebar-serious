@@ -2,7 +2,7 @@ import assert from 'node:assert'; import { readFileSync } from 'node:fs'; import
 const src = readFileSync(new URL('../worker/worker.js', import.meta.url)), W = (await import('data:text/javascript;base64,' + src.toString('base64'))).default;
 const login = generateKeyPairSync('rsa', { modulusLength: 2048 }), svc = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const env = { SERVICE_ACCOUNT: JSON.stringify({ client_email: 'x@y', private_key: svc.privateKey.export({ type: 'pkcs8', format: 'pem' }) }) };
-const f = v => typeof v === 'string' ? { stringValue: v } : typeof v === 'boolean' ? { booleanValue: v } : v === null ? { nullValue: null } : v instanceof Date ? { timestampValue: v.toISOString() } : typeof v === 'object' ? { mapValue: { fields: enc(v) } } : { integerValue: String(v) }, enc = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v)]));
+const f = v => typeof v === 'string' ? { stringValue: v } : typeof v === 'boolean' ? { booleanValue: v } : v === null ? { nullValue: null } : v instanceof Date ? { timestampValue: v.toISOString() } : Array.isArray(v) ? { arrayValue: v.length ? { values: v.map(f) } : {} } : typeof v === 'object' ? { mapValue: { fields: enc(v) } } : { integerValue: String(v) }, enc = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v)]));
 const now = new Date(), R = 'projects/ebar-serious/databases/(default)/documents/', prefs = { poke: 0, msg: 0, mention: 0, task: 0, notice: 1, due: 0, done: 1, log: 2 };
 const tomorrow = new Date(Date.now() + 6 * 36e5 + 864e5).toISOString().slice(0, 10);
 const D = { 'members/a': { name: 'রাফি', uid: 'ua' }, 'members/b': { name: 'নাদিয়া', uid: 'ub' }, 'members/c': { name: 'ইমরান', uid: 'uc' }, 'devices/1': { m: 'a', token: 'TA', prefs }, 'devices/2': { m: 'b', token: 'TB', prefs }, 'devices/3': { m: 'c', token: 'TC', prefs },
@@ -28,5 +28,10 @@ await go({ t: 'task', id: 'T1' }); assert.equal(sent[0][3], 'Part 1.2 Writing, �
 dead = 'TB'; await go({ t: 'task', id: 'T1' }); assert.deepEqual(gone, ['devices/2']); dead = '';
 assert.equal(await go({ t: 'task', id: 'T1' }, jwt({}, svc.privateKey)), 401, 'forged'); assert.equal(await go({}, jwt({ exp: 1 })), 401); assert.equal(await go({}, jwt({ aud: 'other' })), 401); assert.equal(await go({}, 'junk'), 401);
 assert.equal(await go({}, jwt({ sub: 'old' })), 403, 'login replaced by a reset'); assert.equal(await go({}, jwt({ email: 'zz.v@x' })), 403);
-sent = []; await W.scheduled({}, env); assert.deepEqual(sent.map(x => x[0]), ['TB', 'TC'], 'a has finished');
+const DAY = d => new Date(Date.now() + 6 * 36e5 + d * 864e5).toISOString().slice(0, 10), at = async h => { sent = []; await W.scheduled({ scheduledTime: Date.parse(DAY(0) + 'T00:00:00Z') + (h - 6) * 36e5 }, env); return sent.map(x => [x[0], x[2], x[3]]); };
+D['tasks/T2'] = { name: 'Map', h: 1, by: 'a', due: DAY(0), u: now }; D['tasks/T3'] = { name: 'Part 2', h: 1, by: 'a', due: DAY(1), u: now };
+assert.deepEqual(await at(19), [['TA', 'কাল শেষ দিন', 'Part 2 এখনো বাকি।'], ['TB', 'কাল শেষ দিন', 'Part 1.2 Writing, Part 2 এখনো বাকি।'], ['TC', 'কাল শেষ দিন', 'Part 1.2 Writing, Part 2 এখনো বাকি।']], 'phones that never chose: 7 pm, a day before; a finished T1');
+assert.deepEqual(await at(8), []); const set = (k, o) => D[k].prefs = { ...prefs, ...o };
+set('devices/1', { at: 8, days: [0, 1] }); set('devices/2', { at: 0, days: [0] }); set('devices/3', { days: [] }); D['devices/4'] = { m: 'a', token: 'TA2', prefs: { ...prefs, at: 8, days: [0], due: 2 } };
+assert.deepEqual(await at(8), [['TA', 'আজ শেষ দিন', 'Map এখনো বাকি।'], ['TA', 'কাল শেষ দিন', 'Part 2 এখনো বাকি।']]); assert.deepEqual(await at(0), [['TB', 'আজ শেষ দিন', 'Map এখনো বাকি।']], 'midnight'); assert.deepEqual(await at(19), []);
 const h = await (await W.fetch(new Request('https://w/r'), env)).text(); assert(h.includes('{32}\\.[a-z0-9]{28}')); console.log('worker OK');

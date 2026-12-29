@@ -2,4 +2,4 @@ name = "ebar-serious"
 main = "worker.js"
 compatibility_date = "2026-12-01"
 [triggers]
-crons = ["0 13 * * *"] # 7 pm in Bangladesh
+crons = ["0 * * * *"] # every hour; each person picks their own reminder time
