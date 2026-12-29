@@ -10,7 +10,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 21 }
+        with: { distribution: temurin, java-version: 25 } # for the Firebase emulator
       - run: npm ci
       - run: npm run bundle
       - run: pip install "playwright>=1.60" && playwright install --with-deps chromium
@@ -21,6 +21,8 @@ jobs:
         run: |
           npx firebase emulators:exec --only firestore --project ebar-serious "node tests/rules.test.mjs"
           npx firebase emulators:exec --only auth,firestore --project ebar-serious "python3 tests/e2e.py"
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 } # for the Android build
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.9 }
       - run: gradle assembleDebug --no-daemon
