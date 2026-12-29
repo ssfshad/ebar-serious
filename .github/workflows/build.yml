@@ -13,7 +13,7 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - run: npm ci
       - run: npm run bundle
-      - run: pip install playwright==1.55.0 && playwright install --with-deps chromium
+      - run: pip install "playwright>=1.60" && playwright install --with-deps chromium
       - run: node tests/logic.test.js
       - run: node tests/worker.test.mjs
       - run: python3 tests/ui.test.py
