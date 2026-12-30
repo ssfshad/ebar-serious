@@ -26,8 +26,20 @@ In the app, Shihan's row also says it in words: *5 hours behind Rafi*.
 The names and messages in these pictures are made up.
 
 - **Notifications you choose.** Each kind can make a sound, stay silent or be off. Everyone picks their own time for deadline reminders.
+- **Your own colour.** Ten to choose from, and each person's is different.
 - **Simple accounts.** A name and a password. New members also need the group code, once.
 - **Forgot your password?** A friend sends you a reset link that works once, for one hour. The group sees a notice when a password is changed this way.
+
+## Vocabulary
+
+Everyone adds the new words they learn, with an English meaning, synonyms, antonyms and an example. Together they make one shared list.
+
+| Shared words | Flashcards | Daily challenge | Scoreboard |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screen-words.png" alt="Total words, and how many each person added in the last 14 days" width="200"> | <img src="docs/screen-card.png" alt="Back of a flashcard with meaning, synonym and antonym" width="200"> | <img src="docs/screen-quiz.png" alt="Question with four meanings to choose from" width="200"> | <img src="docs/screen-score.png" alt="Marks for this week, day by day" width="200"> |
+| One block for each word, in the colour of the person who added it | Words you know wait longer each time. The others come back tomorrow | 10 questions, the same for everyone, one try a day | Today, this week and all time |
+
+The challenge picks from words saved before that day. Any word can come, but words somebody got wrong come back most. You choose a meaning, or type a synonym or antonym. Any saved one counts as correct.
 
 ## How XP works
 
@@ -38,6 +50,7 @@ The names and messages in these pictures are made up.
 | Finish in less time than planned, with key points written | 20% extra |
 | Practise outside the list | 5 XP for every 30 minutes, up to 20 a day |
 | Study 7 days in a row | 30 XP |
+| Daily word challenge | 1 XP for each right answer |
 
 Every 100 XP is a new level.
 
@@ -47,11 +60,11 @@ Every 100 XP is a new level.
 
 | Folder | What is inside |
 |---|---|
-| `app/` | Android app. The screens are plain HTML, CSS and JavaScript in `app/src/main/assets/`, and `logic.js` holds the progress and XP rules |
+| `app/` | Android app. The screens are plain HTML, CSS and JavaScript in `app/src/main/assets/`, and `logic.js` holds the progress, XP and vocabulary rules |
 | `web/` | The Firebase code, and extra files for the browser version |
 | `worker/` | Notification sender and hourly deadline check |
 | `firestore.rules` | Who can read and write what |
-| `tests/` | XP rules, screens, access rules, the worker, and two users sharing data |
+| `tests/` | XP and vocabulary rules, screens, access rules, the worker, and two users sharing data |
 
 Every push to `main` runs all the tests. If they pass, it builds the signed APK and adds it to [Releases](https://github.com/ssfshad/ebar-serious/releases/latest).
 

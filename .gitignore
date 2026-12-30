@@ -11,3 +11,4 @@ app/src/main/assets/db.js
 .firebase/
 *.log
 out/
+__pycache__/
