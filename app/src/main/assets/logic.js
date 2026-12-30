@@ -52,7 +52,7 @@ const L = (() => {
 
   // ---- Vocabulary
   const words = s => String(s || '').split(/[,;\n]/).map(x => x.trim()).filter(Boolean);
-  const norm = s => String(s || '').normalize('NFKC').toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[-\s]+/g, ' ').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+  const norm = s => String(s || '').normalize('NFKC').toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[-\s]+/g, ' ').replace(/^[^\p{L}\p{N}\p{M}]+|[^\p{L}\p{N}\p{M}]+$/gu, '');
   const has = (list, w) => words(list).some(x => norm(x) === norm(w));
   const same = (W, w, not) => W.find(x => x.id !== not && norm(x.w) === norm(w));
   // Any saved synonym or antonym counts, also when it was saved the other way round.

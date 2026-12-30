@@ -55,5 +55,6 @@ const q=L.gap(d,'me');console.log('gap',q.p.name,q.tasks.length,q.h);console.log
   a.equal(go(one, { ...st, words: [] }, [{ ...w, x: true }]).gone, 1, 'deleted stays deleted'); a.equal(go('essential,new meaning,,,,,1,Rafi', { ...st, words: [] }, [{ ...w, x: true }]).add.length, 1, 'unless its row changes');
   a.deepEqual(L.sheet('Name , MEANING, words\nRafi,clear,plain', st).add.map(x => [x.w, x.m, x.p]), [['plain', 'clear', 'b']], 'any order'); a.equal(L.sheet('foo,bar\n1,2', st).head, false); a.equal(L.sheet('', st).head, false); a.equal(go('').rows, 0);
   a.equal(L.sheetId('https://docs.google.com/spreadsheets/d/1AbC_-defGHIjklMNOpqrsTUV/edit?gid=12#gid=12'), '1AbC_-defGHIjklMNOpqrsTUV/12'); a.equal(L.sheetId('https://docs.google.com/spreadsheets/d/1AbC_-defGHIjklMNOpqrsTUV/edit?usp=sharing'), '1AbC_-defGHIjklMNOpqrsTUV'); for (const u of ['https://docs.google.com/document/d/1AbC_-defGHIjklMNOpqrsTUV/edit', 'https://docs.google.com/spreadsheets/d/e/2PACX-1/pubhtml', 'hello', '']) a.equal(L.sheetId(u), null);
+  a.equal(go('w,m,,,,,,রাফি', { ...st, people: [{ id: 'a', name: 'রাফা' }, { id: 'b', name: 'রাফি' }] }).add[0].p, 'b', 'names that differ in one vowel sign');
   console.log('sheet OK');
 }

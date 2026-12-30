@@ -44,10 +44,11 @@ with sp() as p:
     # colours: my choice shows on the friend's phone
     x.click('nav [data-v=board]');x.click('[data-v=settings]');x.click('[data-a=colour]');assert x.locator('.swatch:disabled').count()==1;x.click('[data-a=pickc][data-v="7"]');x.click('[data-a=savec]');y.wait_for_function("S.people.some(p=>p.color===7&&col(p.id)==='#a99bd6')");x.evaluate('goBack()');print('colours')
     # one Google Sheet: one friend syncs, both get the words, each under the right name
+    y.click('nav [data-v=board]')
     csv='Word,Meaning,Synonym,Antonym,Example 1,Example 2,Level,Name\nobtain,to get something,acquire,lose,She obtained a visa.,,2,রাফি\nessential,completely necessary,vital,optional,,,1,শিহান\nlucid,clear,,,,,1,\n'
     ID='1AbC_-defGHIjklMNOpqrsTUV';x.click('nav [data-v=words]');x.click('[data-a=sheet]');x.fill('#s-u','https://docs.google.com/spreadsheets/d/'+ID+'/edit#gid=0');x.click('form .btn.p');y.wait_for_function(f"S.sheet==='{ID}/0'")
     x.evaluate("t=>{sh={text:t,error:'',busy:false,at:Date.now(),id:S.sheet};render()}",csv);see(x,'২টা শব্দ যোগ করো');x.click('[data-a=dosync]');see(x,'শিটের সব শব্দ অ্যাপে আছে');y.wait_for_function("S.words.some(w=>w.w==='obtain'&&w.p===S.me&&w.by&&w.by!==S.me&&w.l===2)&&S.words.some(w=>w.w==='essential'&&w.p!==S.me)")
-    y.evaluate('goBack()');y.click('nav [data-v=board]') if y.locator('nav').count() else None;see(y,'২টা নতুন শব্দ যোগ করেছে')
+    see(y,'শিহান ২টা নতুন শব্দ যোগ করেছে')
     y.evaluate("DB.del('words',S.words.find(w=>w.w==='obtain'))");x.wait_for_function("!S.words.some(w=>w.w==='obtain')");see(x,'অ্যাপে মুছে ফেলা ১টা');x.evaluate("t=>{sh={...sh,text:t};render()}",csv.replace('completely','fully'));see(x,'১টা বদলাও');x.click('[data-a=dosync]');y.wait_for_function("S.words.some(w=>w.m==='fully necessary'&&w.p!==S.me)");x.evaluate('goBack()');print('google sheet')
     y.click('nav [data-v=board]');y.click('[data-a=person]:has-text("শিহান")')
     x.click('nav [data-v=board]');x.click('[data-a=goal]');x.fill('#g-n','IELTS');x.fill('#g-e','2027-06-30');x.click('.sh .btn.p');y.evaluate('goBack()');see(y,'IELTS');print('goal')
