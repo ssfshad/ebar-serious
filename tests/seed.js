@@ -19,6 +19,10 @@ function seed() {
   add('me', [[13, 1, 120, 1], [11, 2, 60, 1], [9, 3, 180, 1], [6, 4, 60, 1], [5, 5, 120, 1], [3, 8, 180, 1], [1, 6, 60, 1]]);
   add('t', [[12, 1, 120, 1], [11, 2, 60, 1], [9, 3, 180, 1], [5, 4, 60, 1], [3, 5, 120, 1], [1, 7, 125, 1]]);
   add('i', [[13, 1, 120, 1], [11, 2, 60, 1], [6, 5, 120, 1], [4, 4, 60, 1]]);
+  const words = [], quizzes = [], X = [['inevitable', 'certain to happen', 'unavoidable', 'avoidable'], ['ubiquitous', 'found everywhere', 'omnipresent, pervasive', 'rare'], ['meticulous', 'very careful about small details', 'thorough, painstaking', 'careless'], ['lucid', 'clear and easy to understand', 'clear', 'confusing'], ['mitigate', 'to make something less serious', 'alleviate, lessen', 'aggravate'], ['scarce', 'hard to find', 'rare', 'abundant, plentiful'], ['resilient', 'able to recover quickly', 'tough', 'fragile'], ['diminish', 'to become smaller', 'decrease', 'increase'], ['candid', 'honest and direct', 'frank', 'secretive'], ['obsolete', 'no longer used', 'outdated', 'current'], ['reluctant', 'not willing to do something', 'unwilling', 'eager'], ['enhance', 'to make something better', 'improve', 'worsen']];
+  const N = { me: [5, 5, 3, 6, 5, 0, 7, 5, 5, 4, 5, 6, 5, 3], r: [5, 4, 5, 5, 0, 5, 6, 5, 3, 5, 5, 5, 4, 5] }; let wi = 0;
+  for (let i = 0; i < 14; i++) for (const p of ['me', 'r']) for (let k = 0; k < N[p][i]; k++, wi++) { const x = X[wi % 12], c = Math.floor((125 - wi) / 12); words.push({ id: 'W' + wi, p, w: c ? x[0] + '-' + c : x[0], m: x[1] + (c ? ' ' + c : ''), s: x[2], a: wi % 3 ? x[3] : '', e: wi % 2 ? '' : 'An example with ' + x[0] + '.', at: at(13 - i, 10, k) }); }
+  for (const [p, l] of [['r', [7, 9, 8, 8, 9]], ['me', [null, 6, 9, 8, 7]]]) l.forEach((r, n) => r === null || quizzes.push({ id: p + '_' + L.add(T, -n), p, date: L.add(T, -n), n: 10, right: r, at: at(n, 21, 0), q: [...Array(10).keys()].map(i => `W${n * 10 + i}:m:${i < r ? 1 : 0}`) }));
   const y = new Date().getFullYear(), june = `${y}-06-30`, end = june > L.add(T, 30) ? june : `${y + 1}-06-30`;
   return {
     v: 1, in: false, me: 'me', people: names.map(([id, name], c) => ({ id, name, c })),
@@ -31,6 +35,6 @@ function seed() {
       { id: 'c1', room: 'group', p: 'n', at: at(1, 21, 12), text: 'Section 3-এর ম্যাপ প্রশ্নটা কেউ পেরেছ?' },
       { id: 'c2', room: 'group', p: 'r', at: at(1, 21, 15), text: 'হ্যাঁ, আগে দরজাটা কোথায় সেটা দেখে নাও। বাকিটা সহজ।' },
       { id: 'c3', room: 'r', p: 'r', at: at(1, 21, 41), text: 'পড়তে বসো!', poke: true }],
-    seenNotice: 0, seenChat: { group: 0 }, prefs: { poke: 0, msg: 0, mention: 0, task: 0, notice: 0, due: 0, done: 1, log: 1 }
+    words, quizzes, cards: {}, seenNotice: 0, seenChat: { group: 0 }, prefs: { poke: 0, msg: 0, mention: 0, task: 0, notice: 0, due: 0, done: 1, log: 1 }
   };
 }

@@ -45,6 +45,36 @@ with sp() as p:
     assert dl.value.suggested_filename.endswith('.json')
     g.go_back();g.wait_for_timeout(80);assert 'রাফি' in g.inner_text('#app') and g.locator('.per').count()==5
     t('[data-a=goal]');g.keyboard.press('Escape');assert g.locator('.sh').count()==0
+    # vocabulary
+    TX=lambda:g.inner_text('#app');t('nav [data-v=words]');sh('words');ov('words');assert '১২৬' in TX() and 'রাফি ৭/১০' in TX(),TX()[:300];assert g.locator('.days i').count()==126;assert g.evaluate("S.people.map(p=>p.color).filter(x=>x!==undefined)")==[2]
+    g.fill('#find','LUCID');g.wait_for_timeout(30);assert g.locator('#list button').count()>=10 and 'inevitable' not in g.inner_text('#list');g.evaluate("DB.incoming('words',{id:'n1',p:'t',at:Date.now(),w:'lucid dream',m:'a dream you control',s:'',a:'',e:''})");g.wait_for_timeout(80);assert g.evaluate("document.activeElement.id")=='find' and g.input_value('#find')=='LUCID' and '১২৭' in TX();g.fill('#find','');g.locator('#list button').first.click();assert 'a dream you control' in g.inner_text('.sh') and g.locator('.sh [data-k=word]').count()==0;t('[data-a=close]')
+    t('[data-a=newword]');t('form .btn.p');assert g.inner_text('#w-w-e');g.fill('#w-w','Lucid');t('form .btn.p');assert 'আগে থেকেই' in g.inner_text('#w-w-e');g.fill('#w-w','<b>ephemeral');g.fill('#w-m','ক্ষণস্থায়ী');t('form .btn.p');assert 'ইংরেজিতে' in g.inner_text('#w-m-e');g.fill('#w-m','lasting a very short time');g.fill('#w-s',' fleeting,, brief ');sh('newword');ov('newword');t('form .btn:not(.p)');g.wait_for_timeout(60);assert g.input_value('#w-w')=='' and 'আজ তোমার ৪টি' in TX() and g.evaluate("document.activeElement.id")=='w-w'
+    g.fill('#w-w','transient');g.fill('#w-m','not permanent');g.keyboard.press('Enter');g.wait_for_timeout(60)
+    if g.locator('#w-w').count():g.evaluate('goBack()')
+    assert g.evaluate("S.words.find(w=>w.w==='<b>ephemeral').s")=='fleeting, brief' and g.locator('#list b:has-text("ephemeral")').count()==0 and g.evaluate("!!S.words.find(w=>w.w==='transient')")
+    g.locator('#list button:has-text("transient")').click();t('[data-a=editword]');g.fill('#w-a','permanent');t('form .btn.p');g.wait_for_timeout(60);assert g.evaluate("S.words.find(w=>w.w==='transient').a")=='permanent';g.locator('#list button:has-text("transient")').click();t('.sh [data-a=ask]');t('[data-a=del]');g.wait_for_timeout(80);assert g.evaluate("!S.words.some(w=>w.w==='transient')")
+    # flashcards: how many, flip, come back later
+    n=g.evaluate("L.due(S.words,S.cards,today()).length");t('[data-a=many][data-v="10"]');t('[data-a=flash]');sh('cardfront');ov('cardfront');assert '১ / ১০' in TX();t('.know');assert 'কাল আবার আসবে' in TX() and '৩ দিন পরে' in TX();sh('cardback');ov('cardback');t('[data-a=rate][data-v="1"]')
+    for i in range(9):t('.know');t('[data-a=rate][data-v="%d"]'%(i%2))
+    g.wait_for_timeout(60);sh('carddone');assert '৫/১০' in TX(),TX();assert g.evaluate("L.due(S.words,S.cards,today()).length")==n-10;t('[data-a=back]')
+    # challenge: every answer locked, leaving half way keeps it, one try a day
+    t('[data-a=quiz]');sh('quiz0');kinds=set()
+    for i in range(10):
+        q=g.evaluate("S.quiz.q[S.quiz.res.length]");kinds.add(q['k']);good=i not in (2,5)
+        if q['k']=='m':
+            if 'quizpick' not in kinds:sh('quizpick');kinds.add('quizpick')
+            ov('pick');k=q['o'].index(q['ok']);t('.opt[data-v="%d"]'%(k if good else (k+1)%4));assert g.locator('.opt.ok').inner_text()==q['ok'];assert g.locator('.opt.no').count()==(0 if good else 1)
+        elif good:g.fill('#q-a',' '+g.evaluate("([i,k])=>L.answers(S.words,W(i),k)[0]",[q['id'],q['k']]).upper()+'. ');t('form .btn.p');sh('quiztype')
+        else:t('[data-a=skip]')
+        ov('answer');assert ('ঠিক হয়েছে' if good else 'ভুল হয়েছে') in TX(),(i,TX())
+        if i==4:g.evaluate('goBack()');assert 'বাকিটা দাও' in TX();g.reload();g.wait_for_timeout(250);t('nav [data-v=words]');t('[data-a=quiz]');assert '৫ / ১০' in TX() and g.locator('[data-a=nextq]').count()==1
+        before=g.evaluate("L.xp(S,S.me)");t('[data-a=nextq]')
+    assert {'m','s'}<=kinds or {'m','a'}<=kinds,kinds;g.wait_for_timeout(120);assert g.evaluate("L.xp(S,S.me)")==before+8
+    if g.locator('.sh').count():assert 'লেভেল' in g.inner_text('.sh');t('.sh .btn')
+    assert '৮/১০' in TX().replace('\n','') and 'আজ যা ভুল' in TX();sh('scoreday');t('[data-v=week]');sh('score');ov('score');t('[data-a=scoretab][data-v=all]');ov('all');sh('scoreall');assert NT[-1]['t']=='quiz' and NT[-1]['id'].startswith('me_');t('[data-a=flashbad]');assert '১ / ২' in TX();g.evaluate('goBack()');g.evaluate('goBack()');assert 'তুমি ১০-এ ৮ পেয়েছ' in TX() and g.locator('[data-a=quiz]').count()==0
+    # colours
+    t('nav [data-v=board]');t('[data-v=settings]');t('[data-a=colour]');assert g.locator('.swatch:disabled').count()==4;t('[data-a=pickc][data-v="7"]');sh('colour');ov('colour');t('[data-a=savec]');g.wait_for_timeout(80);assert g.evaluate("col('me')")=='#a99bd6' and g.evaluate("new Set(S.people.map(p=>p.c)).size")==5;g.evaluate('goBack()');sh('board3')
+    g.evaluate("(()=>{for(let i=0;i<120;i++)D0=DB.put('words','m'+i,{p:'n',at:Date.now(),w:'many'+i,m:'m'+i,s:'',a:'',e:''})})()");g.wait_for_timeout(200);t('nav [data-v=words]');sh('manywords');ov('manywords');t('nav [data-v=board]')
     g.set_viewport_size({'width':1280,'height':800});sh('desktop');k=c.new_page();k.goto(U+'#'+'c'*32+'.'+'r'*28);k.evaluate('sessionStorage.clear()');k.goto('about:blank');k.goto(U+'#'+'c'*32+'.'+'r'*28);k.wait_for_timeout(200);assert k.input_value('#a-r')=='c'*32+'.'+'r'*28 and '#' not in k.url;k.set_viewport_size({'width':390,'height':844});k.goto(U.replace('index.html','get.html'));k.wait_for_timeout(200);k.screenshot(path=O+'get.png',full_page=True);assert k.evaluate('document.documentElement.scrollWidth')<=390;k.close()
     q=c.new_page();q.on('pageerror',lambda e:E.append(str(e)))
     q.add_init_script("window.C=[];window.OK=false;window.Native={notify(...a){C.push(a)},allow(){OK=true},battery(){C.push('battery')},autostart(){C.push('auto')},settings(){},share(x){window.SHARED=x},launch(){return JSON.stringify(window.LAUNCH||{})},status(){return JSON.stringify({token:'TOK',phone:'Xiaomi X',version:'0.3-demo',code:9,notes:OK,loud:4,free:false,limited:true,exact:true,due:Date.now()-60000,got:0})}}")
@@ -55,7 +85,7 @@ with sp() as p:
     q.evaluate('goBack()');q.evaluate('goBack()');q.click('[data-v=settings]');q.select_option('#rem-at','8');q.click('[data-a=remday][data-v="2"]');q.wait_for_timeout(60);assert q.evaluate('[DEV[1].at,DEV[1].days]')==[8,[1,2]];q.locator('#rem-at').scroll_into_view_if_needed();q.wait_for_timeout(2700);q.screenshot(path=O+'rem.png')
     q.evaluate("onPush('নাদিয়া','হাই',{go:'chat',room:'n'})");assert 'হাই' in q.inner_text('#toast');q.evaluate("LAUNCH={go:'chat',room:'n'};launched()");assert q.get_attribute('[data-a=room][data-v=n]','aria-pressed')=='true';q.close()
     g.set_viewport_size({'width':320,'height':640});
-    for v in ['tasks','log','notice','chat','board']:
+    for v in ['tasks','log','words','notice','chat','board']:
         while g.evaluate('goBack()'):pass
         t(f'nav [data-v={v}]');ov('320 '+v)
     sh('small');assert g.evaluate("(()=>{while(goBack());return goBack()})()")==False

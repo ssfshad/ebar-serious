@@ -35,6 +35,22 @@ service cloud.firestore {
         && get(path('resets', d().rid)).data.m == h
         && request.time < get(path('resets', d().rid)).data.at + duration.value(1, 'h')
         && !existsAfter(path('resets', d().rid));
+      allow update: if member() && me() == h && stamped() && d().diff(resource.data).affectedKeys().hasOnly(['color', 'u']) && d().color is int && d().color >= 0 && d().color < 10;
+    }
+    match /words/{id} {
+      allow read: if member();
+      allow create, update: if okId(id) && stamped() && owns('p') && member() && d().at is number
+        && text(d().w, 40) && d().w.size() > 0 && text(d().m, 160) && d().m.size() > 0 && text(d().s, 200) && text(d().a, 200) && text(d().e, 300);
+    }
+    match /quizzes/{id} {
+      // One try a day: it can be written once and never changed.
+      allow read: if member();
+      allow create: if member() && stamped() && d().p == me() && d().date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && id == me() + '_' + d().date
+        && d().n is int && d().n > 0 && d().n <= 10 && d().right is int && d().right >= 0 && d().right <= d().n && d().q is list && d().q.size() == d().n;
+    }
+    match /cards/{h} {
+      allow get: if member() && me() == h;
+      allow create, update: if member() && me() == h && d().keys().hasOnly(['c']) && d().c is map;
     }
     match /resets/{r} {
       // Nobody can read these, and each one must come with a public notice.

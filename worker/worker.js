@@ -36,13 +36,13 @@ const obj = d => Object.fromEntries(Object.entries(d.fields || {}).map(([k, v]) 
 const row = d => ({ ...obj(d), id: d.name.split('/').pop(), _: d.name });
 const call = async (env, url, o = {}) => fetch(url, { ...o, headers: { Authorization: 'Bearer ' + await token(env), 'Content-Type': 'application/json' } });
 async function get(env, path) { const r = await call(env, API + DB + '/' + path); return r.ok ? row(await r.json()) : null; }
-async function all(env, from, field, value) { // whole small list, or only rows where field == value
-  const q = { from: [{ collectionId: from }], limit: 1000 }; if (field) q.where = { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: value } } };
+async function all(env, from, field, value, op = 'EQUAL') { // whole small list, or only rows where field == value
+  const q = { from: [{ collectionId: from }], limit: 1000 }; if (field) q.where = { fieldFilter: { field: { fieldPath: field }, op, value: { stringValue: value } } };
   const r = await call(env, API + DB + ':runQuery', { method: 'POST', body: JSON.stringify({ structuredQuery: q }) }); if (!r.ok) throw new Error('query ' + r.status);
   return (await r.json()).filter(x => x.document).map(x => row(x.document)).filter(x => !x.x);
 }
 
-// kind = which of the 8 sound settings applies. Each phone chose 0 sound, 1 silent, 2 off.
+// kind = which of the sound settings applies. Each phone chose 0 sound, 1 silent, 2 off.
 async function deliver(env, list, phones) { // list: [{to, kind, title, body, data}], with phone for one phone only
   phones ||= await all(env, 'devices'); const jobs = [];
   for (const n of list) for (const d of phones.filter(d => d.m === n.to && (!n.phone || n.phone === d.id))) {
@@ -60,6 +60,11 @@ const okId = s => typeof s === 'string' && /^[A-Za-z0-9_]{1,80}$/.test(s);
 async function notesFor(env, me, q) {
   const people = await all(env, 'members'), name = id => people.find(p => p.id === id)?.name || '', others = people.map(p => p.id).filter(id => id !== me);
   const fresh = d => d && !d.x && (d.p ?? d.by) === me && Date.now() - d.u < 6e5;
+  if (q.t === 'quiz') { // only friends who also took a challenge this week
+    if (!/^\w{1,40}_\d{4}-\d\d-\d\d$/.test(q.id)) return []; const d = await get(env, 'quizzes/' + q.id); if (!fresh(d)) return [];
+    const week = await all(env, 'quizzes', 'date', new Date(Date.parse(d.date) - 6 * 864e5).toISOString().slice(0, 10), 'GREATER_THAN_OR_EQUAL');
+    return others.filter(id => week.some(x => x.p === id)).map(to => ({ to, kind: 'quiz', title: `${name(me)} শব্দের চ্যালেঞ্জ দিয়েছে`, body: `${bn(d.n)}-এ ${bn(d.right)}।${week.some(x => x.p === to && x.date === d.date) ? '' : ' তুমি আজ এখনো দাওনি।'}`, data: { go: 'words' } }));
+  }
   if (!okId(q.id)) return [];
   if (q.t === 'msg') {
     if (!okId(q.room)) return []; const inside = q.room === 'group' ? others : q.room.split('_').includes(me) ? q.room.split('_').filter(x => x !== me && others.includes(x)) : [];

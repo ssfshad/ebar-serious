@@ -33,7 +33,7 @@ const L = (() => {
     return { out, last: days[days.length - 1] };
   }
   const streak = (S, p, today) => { const r = runs(S, p); return r.last && diff(r.last, today) <= 1 ? r.out[r.out.length - 1] : 0; };
-  const xp = (S, p) => sum(S.tasks.map(t => { const x = taskXP(S, p, t); return x.base + x.early + x.fast; })) + extraXP(S, p) + sum(runs(S, p).out.map(n => Math.floor(n / 7) * 30));
+  const xp = (S, p) => sum(S.tasks.map(t => { const x = taskXP(S, p, t); return x.base + x.early + x.fast; })) + extraXP(S, p) + sum(runs(S, p).out.map(n => Math.floor(n / 7) * 30)) + sum((S.quizzes || []).filter(q => q.p === p).map(q => q.right)); // 1 XP for each right answer in the daily challenge
   const level = x => Math.floor(x / 100) + 1;
   const pct = (S, p) => S.tasks.length ? Math.round(S.tasks.filter(t => isDone(S, p, t.id)).length / S.tasks.length * 100) : 0;
   const weekStart = today => add(today, -((pd(today).getDay() + 1) % 7)); // Saturday
@@ -49,6 +49,53 @@ const L = (() => {
     }
     return null;
   }
-  return { ds, pd, add, diff, bn, num, sum, logsOf, doneLog, isDone, minsOn, isGoing, taskXP, extraXP, streak, xp, level, pct, weekStart, weekMin, late, rank, gap };
+
+  // ---- Vocabulary
+  const words = s => String(s || '').split(/[,;\n]/).map(x => x.trim()).filter(Boolean);
+  const norm = s => String(s || '').normalize('NFKC').toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[-\s]+/g, ' ').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+  const has = (list, w) => words(list).some(x => norm(x) === norm(w));
+  const same = (W, w, not) => W.find(x => x.id !== not && norm(x.w) === norm(w));
+  // Any saved synonym or antonym counts, also when it was saved the other way round.
+  const answers = (W, w, k) => [...new Map([...words(w[k]), ...W.filter(x => x.id !== w.id && has(x[k], w.w)).map(x => x.w)].map(x => [norm(x), x])).values()];
+  const check = (W, w, k, a) => !!norm(a) && answers(W, w, k).some(x => norm(x) === norm(a));
+  const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; h = Math.imul(h, 3266489909); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
+  const wday = w => ds(new Date(w.at));
+  // The same questions for everyone on one day, from words saved before that day. Any word can come, but words somebody
+  // got wrong last time come most, then new ones; words answered right come less, least of all the day after.
+  function quiz(W, past, date) {
+    const pool = W.filter(w => wday(w) < date), ord = (list, f) => list.map(x => [f(x), x]).sort((a, b) => a[0] - b[0]).map(x => x[1]), h = w => hash(date + w.id);
+    if (pool.length < 4) return [];
+    const last = {}; // word -> [last day it was asked, kind, did somebody get it wrong]
+    past.filter(q => q.date < date).forEach(q => (q.q || []).forEach(x => { const [id, k, ok] = x.split(':'), l = last[id], bad = ok === '0'; if (!l || l[0] < q.date) last[id] = [q.date, k, bad]; else if (l[0] === q.date) l[2] ||= bad; }));
+    const ago = w => diff(last[w.id][0], date), wrong = ord(pool.filter(w => last[w.id]?.[2]), h), fresh = ord(pool.filter(w => !last[w.id]), h);
+    const right = ord(pool.filter(w => last[w.id] && !last[w.id][2]), w => h(w) - 1.5 * Math.min(ago(w), 14) / 14);
+    const pick = [...new Set([...wrong.slice(0, 4), ...fresh.slice(0, 4), ...right.slice(0, 2), ...fresh, ...wrong, ...right])].slice(0, 10);
+    return ord(pick, h).map(w => {
+      let kinds = ['m', 's', 'a'].filter(k => k === 'm' || answers(pool, w, k).length); if (last[w.id] && kinds.length > 1) kinds = kinds.filter(k => k !== last[w.id][1]);
+      const k = kinds[Math.floor(hash(w.id + date) * kinds.length)];
+      if (k !== 'm') return { id: w.id, k };
+      const verb = /^to /i.test(w.m), seen = new Set([norm(w.m)]), o = [w.m]; // wrong choices of the same sort, never a synonym's meaning
+      for (const x of ord(pool, x => hash(date + w.id + x.id) + (/^to /i.test(x.m) === verb ? 0 : 1))) {
+        if (o.length === 4) break; if (x.id === w.id || seen.has(norm(x.m)) || has(w.s, x.w) || has(x.s, w.w)) continue;
+        seen.add(norm(x.m)); o.push(x.m);
+      }
+      return { id: w.id, k, o: ord(o, m => hash(w.id + date + m)), ok: w.m };
+    });
+  }
+  // Flashcards: [step, day it comes back]. Known words wait longer each time, the others come back tomorrow.
+  const WAIT = [1, 3, 7, 14, 30, 60];
+  const next = (c, known, today) => { const b = known ? Math.min((c ? c[0] : 0) + 1, WAIT.length - 1) : 0; return [b, add(today, WAIT[b])]; };
+  const due = (W, cards, today) => W.filter(w => !cards[w.id] || cards[w.id][1] <= today).sort((a, b) => (cards[a.id]?.[1] || '9').localeCompare(cards[b.id]?.[1] || '9') || a.at - b.at);
+  function scores(S, from) {
+    return S.people.map(p => ({ p, q: (S.quizzes || []).filter(q => q.p === p.id && q.date >= from), n: S.words.filter(w => w.p === p.id && wday(w) >= from).length }))
+      .filter(x => S.words.some(w => w.p === x.p.id) || S.quizzes.some(q => q.p === x.p.id)).map(x => ({ ...x, sum: sum(x.q.map(q => q.right)) })).sort((a, b) => b.sum - a.sum || b.n - a.n);
+  }
+  // Everyone keeps the colour they chose. Anyone without one gets the next free colour.
+  function colours(people, n) {
+    const used = new Set(people.map(p => p.color).filter(c => c >= 0 && c < n)), out = {};
+    people.forEach((p, i) => { if (p.color >= 0 && p.color < n) return out[p.id] = p.color; let c = i % n; if (used.has(c)) { const f = [...Array(n).keys()].find(x => !used.has(x)); if (f !== undefined) c = f; } used.add(c); out[p.id] = c; });
+    return out;
+  }
+  return { words, norm, same, answers, check, quiz, wday, next, due, scores, colours, ds, pd, add, diff, bn, num, sum, logsOf, doneLog, isDone, minsOn, isGoing, taskXP, extraXP, streak, xp, level, pct, weekStart, weekMin, late, rank, gap };
 })();
 if (typeof module !== 'undefined') module.exports = L;

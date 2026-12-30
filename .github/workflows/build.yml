@@ -47,4 +47,5 @@ jobs:
           cd out/site && zip -qr ../../Ebar-Serious-web.zip . && cat version.json
       - name: Put both on the Releases page
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create v$V Ebar-Serious-v$V.apk Ebar-Serious-web.zip --title "v$V" --notes "Phone app and website." || gh release upload v$V Ebar-Serious-v$V.apk Ebar-Serious-web.zip --clobber
+        run: |
+          gh release create v$V Ebar-Serious-v$V.apk Ebar-Serious-web.zip --title "v$V" --notes "Phone app and website." || { gh release upload v$V Ebar-Serious-v$V.apk Ebar-Serious-web.zip --clobber; gh api -X PATCH repos/$GITHUB_REPOSITORY/git/refs/tags/v$V -f sha=$GITHUB_SHA -F force=true; }

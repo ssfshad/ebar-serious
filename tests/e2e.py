@@ -1,3 +1,4 @@
+import json
 # Two real users, in two separate browsers, sharing data through the Firebase emulator.
 import os,sys,http.server,threading,functools
 from playwright.sync_api import sync_playwright as sp
@@ -20,6 +21,29 @@ with sp() as p:
     x.click('nav [data-v=board]');see(x,'১০০%');see(x,'রাফির থেকে ২ ঘণ্টা পিছিয়ে');print('progress shared')
     x.click('nav [data-v=chat]');x.fill('#chat','হ্যালো');x.click('.comp .btn');y.click('nav [data-v=chat]');see(y,'হ্যালো');x.click('[data-k=chat]');x.click('[data-a=del]');y.wait_for_function("!document.querySelector('#msgs').innerText.includes('হ্যালো')")
     y.click('nav [data-v=board]');y.click('[data-a=person]:has-text("শিহান")');y.click('[data-a=poke]');y.wait_for_timeout(300);x.click('[data-a=room]:has-text("রাফি")');see(x,'রাফি তোমাকে খোঁচা দিয়েছে');print('chat and poke')
+    def word(g,w,m,s=''):
+        g.fill('#w-w',w);g.fill('#w-m',m);g.fill('#w-s',s);g.click('form .btn:not(.p)');g.wait_for_function("document.querySelector('#w-w').value===''")
+    x.click('nav [data-v=words]');x.click('[data-a=newword]');word(x,'lucid','clear and easy to understand','clear');word(x,'scarce','hard to find');word(x,'candid','honest and direct','frank');x.evaluate('goBack()')
+    y.evaluate('goBack()');y.click('nav [data-v=words]');see(y,'টি শব্দ জমেছে');y.click('[data-a=newword]');y.fill('#w-w','Lucid');y.fill('#w-m','x');y.click('form .btn.p');see(y,'আগে থেকেই আছে','#w-w-e');word(y,'mitigate','to make something less serious','alleviate');word(y,'brittle','easy to break');y.evaluate('goBack()');see(x,'mitigate');see(x,'আজকের শব্দগুলো কালকের প্রশ্নে আসবে')
+    y.click('[data-a=flash]');y.click('.know');y.click('[data-a=rate][data-v="1"]');y.evaluate('goBack()');see(y,'আজ ৪টা শব্দ ঝালাই বাকি');see(x,'আজ ৫টা শব্দ ঝালাই বাকি')
+    # as if the words were saved yesterday: the same questions for both, one try each
+    for g in(x,y):g.evaluate("S.words.filter(w=>w.p===S.me).forEach(w=>DB.put('words',w.id,{...w,at:w.at-864e5}))")
+    for g in(x,y):g.wait_for_function("L.quiz(S.words,S.quizzes,today()).length===5");g.wait_for_selector('[data-a=quiz]')
+    qs=[g.evaluate("JSON.stringify(L.quiz(S.words,S.quizzes,today()))") for g in(x,y)];assert qs[0]==qs[1] and len(json.loads(qs[0]))==5
+    for g,good in((x,True),(y,False)):
+        g.click('[data-a=quiz]')
+        for i in range(5):
+            q=g.evaluate("S.quiz.q[S.quiz.res.length]")
+            if q['k']=='m':k=q['o'].index(q['ok']);g.click(f'.opt[data-v="{k if good else (k+1)%len(q["o"])}"]')
+            elif good:g.fill('#q-a',g.evaluate("([i,k])=>L.answers(S.words,W(i),k)[0]",[q['id'],q['k']]));g.click('form .btn.p')
+            else:g.click('[data-a=skip]')
+            g.click('[data-a=nextq]')
+        see(g,'আজ পেয়েছ')
+        if g.locator('.sh').count():g.click('.sh .btn')
+    see(x,'৫');x.wait_for_function("S.quizzes.length===2");y.wait_for_function("S.quizzes.length===2");assert x.evaluate("L.scores(S,'').map(r=>r.sum)")==[5,0] and x.evaluate("L.xp(S,S.me)")==5;y.reload();y.wait_for_function("window.S||1");y.click('nav [data-v=words]');see(y,'তুমি ৫-এ ০ পেয়েছ');print('words, flashcards and one challenge a day')
+    # colours: my choice shows on the friend's phone
+    x.click('nav [data-v=board]');x.click('[data-v=settings]');x.click('[data-a=colour]');assert x.locator('.swatch:disabled').count()==1;x.click('[data-a=pickc][data-v="7"]');x.click('[data-a=savec]');y.wait_for_function("S.people.some(p=>p.color===7&&col(p.id)==='#a99bd6')");x.evaluate('goBack()');print('colours')
+    y.click('nav [data-v=board]');y.click('[data-a=person]:has-text("শিহান")')
     x.click('nav [data-v=board]');x.click('[data-a=goal]');x.fill('#g-n','IELTS');x.fill('#g-e','2027-06-30');x.click('.sh .btn.p');y.evaluate('goBack()');see(y,'IELTS');print('goal')
     y.reload();see(y,'IELTS');see(y,'১০০%');print('stays signed in')
     x.click('[data-a=person]:has-text("রাফি")');x.click('[data-a=reset]');x.click('[data-a=del]');see(x,'রিসেট লিংক তৈরি','#sheet');x.click('[data-a=share]');rc=x.evaluate('SHARED').split(': ')[-1];x.click('[data-a=close]')

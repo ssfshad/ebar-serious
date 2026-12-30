@@ -1,13 +1,13 @@
 const $ = s => document.querySelector(s), KEY = 'ebar-local';
-const COL = ['#66829c', '#b07f63', '#5f806b', '#bd9d52', '#9c7480', '#4f8a8b', '#8a7fa3', '#7d7a6c', '#a86f8d', '#6d8f4e'];
+const COL = ['#2f6299', '#dba33f', '#b9623a', '#3f8464', '#5f3459', '#86bcd6', '#d9899f', '#a99bd6', '#9aa84a', '#7a7f86'], CNAME = ['নীল', 'সোনালি', 'ইট', 'সবুজ', 'বেগুনি', 'আকাশি', 'গোলাপি', 'হালকা বেগুনি', 'জলপাই', 'ধূসর'], LOGO = ['#66829c', '#b07f63', '#5f806b', '#bd9d52', '#9c7480'];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const { bn, num } = L, today = () => L.ds(new Date());
-// Shared things come from DB (Firebase). Only these three stay on this phone alone:
+// Shared things come from DB (Firebase). Only these stay on this phone alone:
 const N = window.Native; // the Android side; missing in a normal browser
-const LOCAL = { prefs: { poke: 0, msg: 0, mention: 0, task: 0, notice: 0, due: 0, done: 1, log: 1, at: 19, days: [1] }, seenNotice: 0, seenChat: {}, setup: false };
-let S = { ready: false, in: false, me: null, people: [], goal: { name: '', end: '' }, weekly: { on: false, h: 15 }, drive: '', code: '', tasks: [], logs: [], starts: [], notices: [], chats: [], ...LOCAL };
+const LOCAL = { prefs: { poke: 0, msg: 0, mention: 0, task: 0, notice: 0, due: 0, done: 1, log: 1, quiz: 1, at: 19, days: [1] }, seenNotice: 0, seenChat: {}, setup: false, quiz: null, many: 20 };
+let S = { ready: false, in: false, me: null, people: [], goal: { name: '', end: '' }, weekly: { on: false, h: 15 }, drive: '', code: '', tasks: [], logs: [], starts: [], notices: [], chats: [], words: [], quizzes: [], cards: {}, ...LOCAL };
 try { const o = JSON.parse(localStorage.getItem(KEY)); Object.assign(S, o, { prefs: { ...LOCAL.prefs, ...o.prefs } }); } catch { }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ prefs: S.prefs, seenNotice: S.seenNotice, seenChat: S.seenChat, setup: S.setup })); } catch { } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ prefs: S.prefs, seenNotice: S.seenNotice, seenChat: S.seenChat, setup: S.setup, quiz: S.quiz, many: S.many })); } catch { } };
 // Shows a change at once and sends it. If the server refuses it, DB puts the old value back.
 const send = (promise, note) => { promise.then(() => note && push(note)).catch(e => { console.warn(e); toast(e.code === 'permission-denied' ? 'সেভ হয়নি, অনুমতি নেই' : 'সেভ হয়নি, আবার চেষ্টা করো'); }); };
 async function push(note) { // asks the sender program to notify the others
@@ -40,7 +40,7 @@ const I = (d, s = 22, w = 1.8) => `<svg width="${s}" height="${s}" viewBox="0 0 
 const DRV = 'M3 6h6l2 3h10v10H3z', BELL = 'M6 17V11a6 6 0 0112 0v6l2 2H4zM10 21h4', BK = 'M15 5l-7 7 7 7', FW = 'M9 5l7 7-7 7';
 const drive = () => `<a class="btn m no" href="${esc(S.drive || '#')}" ${S.drive ? 'target="_blank" rel="noopener"' : 'data-a="goal"'}>${I(DRV, 18, 2)}ড্রাইভ</a>`;
 const head = (t, r = drive(), back) => `<header>${back ? `<button class="back" data-a="back" aria-label="ফিরে যাও">${I(BK, 24, 2)}</button>` : ''}<h1>${t}</h1>${r}</header>`;
-const NAV = [['board', 'বোর্ড', 'M4 6h16M4 12h11M4 18h7'], ['tasks', 'টাস্ক', 'M4 4h16v16H4zM8 12l3 3 5-6'], ['log', 'লগ', 'M4 20l1-5L16 4l4 4L9 19z'], ['notice', 'নোটিশ', 'M6 3h12v18l-6-4-6 4z'], ['chat', 'চ্যাট', 'M4 5h16v11H10l-5 4v-4H4z']];
+const NAV = [['board', 'বোর্ড', 'M4 6h16M4 12h11M4 18h7'], ['tasks', 'টাস্ক', 'M4 4h16v16H4zM8 12l3 3 5-6'], ['log', 'লগ', 'M4 20l1-5L16 4l4 4L9 19z'], ['words', 'শব্দ', 'M8 3h12v14H8zM16 17v4H4V7h4'], ['notice', 'নোটিশ', 'M6 3h12v18l-6-4-6 4z'], ['chat', 'চ্যাট', 'M4 5h16v11H10l-5 4v-4H4z']];
 const newChat = r => S.chats.some(c => c.room === r && c.p !== S.me && c.at > (S.seenChat[r] || 0));
 const nav = cur => `<nav aria-label="মেনু">${NAV.map(([k, t, d]) => `<button data-a="tab" data-v="${k}" ${k === cur ? 'aria-current="page"' : ''}>${I(d, 22, k === cur ? 2.4 : 1.8)}${t}${(k === 'notice' && S.notices.some(n => hitsMe(n) && n.at > S.seenNotice)) || (k === 'chat' && ['group', ...S.people.map(p => p.id)].some(newChat)) ? '<span class="dot" aria-label="নতুন"></span>' : ''}</button>`).join('')}</nav>`;
 const sq = id => `<span class="sq" style="background:${col(id)}"></span>`;
@@ -59,7 +59,7 @@ const V = {};
 V.board = () => {
   const m = S.goal, td = today(), show = S.tasks.slice(-15), g = L.gap(S, S.me);
   const goal = m.end ? (m.end >= td ? `${dm(m.end)}, আর ${bn(L.diff(td, m.end))} দিন` : `${dm(m.end)} পার হয়ে গেছে`) : 'শেষ সীমা ঠিক হয়নি';
-  return `<header><button class="f1 tap" data-a="goal"><span style="display:block;font-size:26px;line-height:1.25;font-weight:700">${esc(m.name || 'লক্ষ্য ঠিক করো')}</span><span class="g">${goal}</span></button>${drive()}<button class="btn i" data-a="go" data-v="settings" aria-label="নোটিফিকেশন সেটিংস">${I(BELL)}</button></header>
+  return `<header><button class="f1 tap" data-a="goal"><span style="display:block;font-size:26px;line-height:1.25;font-weight:700">${esc(m.name || 'লক্ষ্য ঠিক করো')}</span><span class="g">${goal}</span></button>${drive()}<button class="btn i" data-a="go" data-v="settings" aria-label="সেটিংস">${I(BELL)}</button></header>
   <main>${fresh ? `<a class="btn p w" href="${APP_URL}/get" target="_blank" rel="noopener" style="margin-bottom:12px">নতুন ভার্সন ${bn(esc(fresh))} নামাও</a>` : ''}<p class="g" style="font-size:14px">${S.tasks.length > 15 ? `মোট ${bn(S.tasks.length)}টি টাস্কের শেষ ১৫টি নিচে।` : `মোট ${bn(S.tasks.length)}টি টাস্ক।`} ব্লক যত চওড়া, টাস্ক তত বড়। আধা ভরা মানে চলছে।</p>
   ${S.tasks.length ? '' : `<button class="btn p w" data-a="newtask" style="margin-top:14px">প্রথম টাস্ক যোগ করো</button>`}
   ${L.rank(S).map(p => {
@@ -76,13 +76,13 @@ V.board = () => {
 };
 
 V.person = ({ id }) => {
-  const p = P(id), x = L.xp(S, id), c = col(id), n = now(id), td = today(), ws = L.weekStart(td), me = isMe(id), st = L.streak(S, id, td), wd = ['শনি', 'রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহ', 'শুক্র'];
+  const p = P(id), x = L.xp(S, id), qx = L.sum(S.quizzes.filter(q => q.p === id).map(q => q.right)), c = col(id), n = now(id), td = today(), ws = L.weekStart(td), me = isMe(id), st = L.streak(S, id, td), wd = ['শনি', 'রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহ', 'শুক্র'];
   const ms = wd.map((_, i) => L.sum(L.logsOf(S, id).filter(l => l.date === L.add(ws, i)).map(l => l.min))), mx = Math.max(120, ...ms), logs = [...L.logsOf(S, id)].sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at);
   const list = me ? logs : logs.filter(l => l.done || l.stuck || !l.task);
   return head(esc(p.name), me ? '' : '', 1) + `<main>
   <div class="row sp" style="align-items:flex-end"><div class="pct" style="font-size:96px">${bn(L.pct(S, id))}<small>%</small></div><div style="text-align:right;padding-bottom:6px"><div style="font-size:20px;font-weight:700">লেভেল ${bn(L.level(x))}</div><div class="g">${bn(x)} XP</div></div></div>
   <div class="fill" style="height:8px;margin-top:14px"><i style="width:${x % 100}%;background:${c}"></i></div>
-  <p class="g s" style="margin:5px 0 14px">লেভেল ${bn(L.level(x) + 1)} হতে আর ${bn(100 - x % 100)} XP।${st > 1 ? ` টানা ${bn(st)} দিন পড়ছে।` : ''}</p>
+  <p class="g s" style="margin:5px 0 14px">লেভেল ${bn(L.level(x) + 1)} হতে আর ${bn(100 - x % 100)} XP।${st > 1 ? ` টানা ${bn(st)} দিন পড়ছে।` : ''}${qx ? ` এর মধ্যে শব্দের চ্যালেঞ্জ থেকে ${bn(qx)} XP।` : ''}</p>
   ${n ? `<button class="row sp tap" data-a="panel" data-v="${n.id}" data-p="${id}" style="width:100%;padding:12px 0;border:solid var(--line);border-width:1px 0"><span><span class="g s" style="display:block">এখন পড়ছে</span><span class="big">${esc(n.name)}</span></span>${I(FW, 22, 2)}</button>` : ''}
   <div class="row sp" style="margin-top:16px"><h2 class="big">এই সপ্তাহে ${hr(L.sum(ms))}</h2><span class="g">মোট ${hr(L.sum(logs.map(l => l.min)))}</span></div>
   <div class="bars">${ms.map((m, i) => `<div><span class="b">${m ? bn(+(m / 60).toFixed(1)) : ''}</span><i style="height:${m ? Math.max(4, m / mx * 100) : 3}px;${m ? 'background:' + c : ''}"></i><span class="g">${L.add(ws, i) === td ? 'আজ' : wd[i]}</span></div>`).join('')}</div>
@@ -145,7 +145,7 @@ V.chat = () => {
   ${room === 'group' ? '' : `<div style="flex:none;padding:0 20px 10px"><button class="btn m w" data-a="poke" data-v="${room}">খোঁচা দাও</button></div>`}${comp('chat', 'মেসেজ লেখো')}` + nav('chat');
 };
 
-const PR = [['poke', 'খোঁচা', 'রাফি তোমাকে খোঁচা দিয়েছে', 'পড়তে বসো!'], ['msg', 'মেসেজ', 'নাদিয়া', 'আজ রাতে একসাথে পড়বে?'], ['mention', 'মেনশন', 'রাফি তোমাকে মেনশন করেছে', 'Listening Section 2 কাল শেষ দিন।'], ['task', 'নতুন টাস্ক', 'নতুন টাস্ক', 'Listening Section 4, ২ ঘণ্টা'], ['notice', 'নতুন নোটিশ', 'নাদিয়া নোটিশ দিয়েছে', 'শুক্রবার রাত ৯টায় একসাথে Speaking।'], ['due', 'ডেডলাইন মনে করানো', 'কাল শেষ দিন', 'Listening Section 2 এখনো বাকি।'], ['done', 'কেউ টাস্ক শেষ করলে', 'তানভীর টাস্ক শেষ করেছে', 'Reading Passage 3'], ['log', 'কেউ পড়ার লগ দিলে', 'রাফি আজ পড়েছে', 'Writing Task 1, ১ ঘণ্টা ৩০ মিনিট']];
+const PR = [['poke', 'খোঁচা', 'রাফি তোমাকে খোঁচা দিয়েছে', 'পড়তে বসো!'], ['msg', 'মেসেজ', 'নাদিয়া', 'আজ রাতে একসাথে পড়বে?'], ['mention', 'মেনশন', 'রাফি তোমাকে মেনশন করেছে', 'Listening Section 2 কাল শেষ দিন।'], ['task', 'নতুন টাস্ক', 'নতুন টাস্ক', 'Listening Section 4, ২ ঘণ্টা'], ['notice', 'নতুন নোটিশ', 'নাদিয়া নোটিশ দিয়েছে', 'শুক্রবার রাত ৯টায় একসাথে Speaking।'], ['due', 'ডেডলাইন মনে করানো', 'কাল শেষ দিন', 'Listening Section 2 এখনো বাকি।'], ['done', 'কেউ টাস্ক শেষ করলে', 'তানভীর টাস্ক শেষ করেছে', 'Reading Passage 3'], ['log', 'কেউ পড়ার লগ দিলে', 'রাফি আজ পড়েছে', 'Writing Task 1, ১ ঘণ্টা ৩০ মিনিট'], ['quiz', 'কেউ শব্দের চ্যালেঞ্জ দিলে', 'রাফি শব্দের চ্যালেঞ্জ দিয়েছে', '১০-এ ৭। তুমি আজ এখনো দাওনি।']];
 function phone() { // what on this phone can block notifications
   if (!N) return ''; let s; try { s = JSON.parse(N.status()); } catch { return ''; }
   const line = (ok, t, y, n) => `<div class="kv"><span>${t}</span><b class="${ok ? '' : 'red'}">${ok ? y : n}</b></div>`, gone = Date.now() - s.due > 15e3, sec = Math.round((s.got - s.due) / 1000);
@@ -164,13 +164,13 @@ const phoneSettings = () => `<p class="g" style="margin-bottom:14px">কোন�
   ${S.prefs.due === 2 ? '<p class="red b s" style="margin-top:8px">ওপরে এটা বন্ধ করা আছে, তাই আসবে না।</p>' : S.prefs.days.length ? '' : '<p class="red b s" style="margin-top:8px">কোনো দিন বাছা নেই, তাই আসবে না।</p>'}</div>
   <div class="item" style="padding:16px 0"><label for="test">পরীক্ষা করে দেখো</label><select id="test">${PR.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select><button class="btn w" data-a="test" style="margin-top:10px">৫ সেকেন্ড পরে পাঠাও</button><p class="g s" style="margin-top:6px">চেপে অ্যাপ থেকে বেরিয়ে যাও, তাহলে আসল নোটিফিকেশনের মতো দেখবে।</p></div>
   ${phone()}`;
-V.settings = () => head(N ? 'নোটিফিকেশন' : 'সেটিংস', '', 1) + `<main>${N ? phoneSettings() : '<p class="g" style="margin-bottom:14px">নোটিফিকেশন শুধু ফোনের অ্যাপে আসে। কোনটায় শব্দ হবে আর ডেডলাইন কখন মনে করাবে, সেগুলো ফোনে ঠিক করো।</p>'}
+V.settings = () => head('সেটিংস', '', 1) + `<main><button class="row tap" data-a="colour" style="width:100%;min-height:52px;padding-bottom:14px;gap:12px"><span style="flex:none;width:34px;height:34px;border-radius:8px;background:${col(S.me)}"></span><b class="b f1" style="font-size:17px">তোমার রং</b><span class="g">বদলাও</span>${I(FW, 22, 2)}</button>${N ? phoneSettings() : '<p class="g" style="margin-bottom:14px">নোটিফিকেশন শুধু ফোনের অ্যাপে আসে। কোনটায় শব্দ হবে আর ডেডলাইন কখন মনে করাবে, সেগুলো ফোনে ঠিক করো।</p>'}
   <div class="item" style="padding:16px 0"><b class="big">বন্ধুকে যোগ করো</b><p class="g">অ্যাপের লিংক আর এই গ্রুপ কোড একসাথে পাঠাও। কোডটা শুধু প্রথমবার লাগবে।</p><div style="font-size:30px;font-weight:700;letter-spacing:2px;margin:6px 0">${esc(S.code)}</div><button class="btn w" data-a="invite">লিংক আর কোড পাঠাও</button></div>
   <div class="item" style="padding:16px 0"><b class="big">গ্রুপের তথ্যের কপি</b><p class="g">মাসে একবার রেখে দাও। তোমার নিজের মেসেজও এতে থাকবে।</p><button class="btn w" data-a="backup" style="margin-top:10px">কপি সেভ করো</button></div>
   <div class="item"><button class="link" data-a="ask" data-k="out">লগ আউট</button></div></main>`;
 
 let resetting = null, working = false; // the reset code while someone sets a new password
-const logo = `<div class="logo" aria-hidden="true">${[3, 2, 3, 1, 2].map((w, i) => `<span style="flex:${w};background:${COL[i]}"></span>`).join('')}</div>`;
+const logo = `<div class="logo" aria-hidden="true">${[3, 2, 3, 1, 2].map((w, i) => `<span style="flex:${w};background:${LOGO[i]}"></span>`).join('')}</div>`;
 V.wait = () => `<main style="padding-top:56px">${logo}<p class="g" style="margin-top:28px;font-size:18px">একটু দাঁড়াও...</p></main>`;
 V.login = () => `<main style="padding-top:44px;padding-bottom:28px;display:flex;flex-direction:column">${logo}
   <h1 style="margin-top:24px;font-size:40px;line-height:1.2;font-weight:700">Ebar Serious!</h1><p class="g" style="margin-bottom:22px;font-size:18px">${S.replaced ? 'এই নামের পাসওয়ার্ড বদলানো হয়েছে। নতুনটা দিয়ে ঢোকো।' : resetting !== null ? 'নতুন পাসওয়ার্ড দাও।' : 'কে কতদূর এগোল, সবাই দেখি।'}</p>
@@ -178,7 +178,84 @@ V.login = () => `<main style="padding-top:44px;padding-bottom:28px;display:flex;
   : `<form data-f="login" style="flex:1">${F('a-n', 'নাম', '', 'যেমন: শিহান', 'maxlength="20"')}${F('a-p', 'পাসওয়ার্ড', '', 'অন্তত ৬ অক্ষর', 'type="password"')}${F('a-c', 'গ্রুপ কোড', '', 'শুধু প্রথমবার লাগবে', 'autocapitalize="none"')}
   <div class="err" id="a-e"></div><button class="btn p" style="margin-top:auto">ঢুকে পড়ো</button><button type="button" class="link" data-a="resetform">পাসওয়ার্ড ভুলে গেছ? বন্ধুর পাঠানো রিসেট কোড দাও</button></form>`}</main>`;
 
+// ---- Vocabulary
+const W = id => S.words.find(w => w.id === id), KIND = { m: 'Meaning', s: 'Synonym', a: 'Antonym' };
+const quizOf = (p, d = today()) => S.quizzes.find(q => q.p === p && q.date === d);
+const running = () => S.quiz && S.quiz.me === S.me && S.quiz.d === today() && !quizOf(S.me) ? S.quiz : null; // a challenge left half way
+let find = '', more = 30, scoreTab = 'week', deck = null, pickc = null;
+const wordList = () => {
+  const f = L.norm(find), l = S.words.filter(w => !f || L.norm(w.w).includes(f) || L.norm(w.m).includes(f)).sort((a, b) => b.at - a.at);
+  return l.slice(0, more).map(w => `<button class="item tap" data-a="word" data-v="${w.id}" style="width:100%"><span class="row b" lang="en" style="gap:8px;font-size:18px">${sq(w.p)}${esc(w.w)}</span><span class="g" lang="en" style="display:block;padding-left:20px">${esc(w.m)}</span></button>`).join('') + (l.length > more ? `<button class="btn w" data-a="more" style="margin-top:10px">আরও দেখাও</button>` : '') || `<p class="item g">${S.words.length ? 'এমন শব্দ পাওয়া যায়নি।' : 'এখনো কোনো শব্দ নেই।'}</p>`;
+};
+function dayChart() { // the last 14 days, one block for each word; solid bars when there are too many to count
+  const td = today(), days = [...Array(14).keys()].map(i => L.add(td, i - 13)), by = {}; S.words.forEach(w => { const d = L.wday(w); (by[d] ||= {})[w.p] = (by[d][w.p] || 0) + 1; });
+  const most = Math.max(...days.map(d => L.sum(Object.values(by[d] || {})))), h = Math.min(9, 150 / Math.max(most, 1) - 2);
+  return `<div class="days" role="img" aria-label="গত ১৪ দিনে ${S.people.map(p => `${esc(p.name)} ${bn(L.sum(days.map(d => by[d]?.[p.id] || 0)))}`).join(', ')}">${days.map(d => `<div ${h < 3 ? 'style="gap:0"' : ''}>${S.people.map(p => { const n = by[d]?.[p.id] || 0; return !n ? '' : h < 3 ? `<i style="height:${n / most * 100}%;background:${col(p.id)}"></i>` : `<i style="height:${h}px;background:${col(p.id)}"></i>`.repeat(n); }).join('')}</div>`).join('')}</div><div class="row sp g" style="margin-top:6px;font-size:14px"><span>১৪ দিন আগে</span>${h < 3 ? '' : '<span>প্রতি ব্লক একটা শব্দ</span>'}<span>আজ</span></div>`;
+}
+V.words = () => {
+  const td = today(), n = S.words.length, dn = quizOf(S.me), run = running(), can = !dn && (run || L.quiz(S.words, S.quizzes, td)), due = L.due(S.words, S.cards, td), wk = L.scores(S, L.weekStart(td)), others = S.quizzes.filter(q => q.date === td && q.p !== S.me);
+  return head('শব্দ', `<button class="btn m no" data-a="newword">${I('M12 5v14M5 12h14', 18, 2.2)}নতুন শব্দ</button>`) + `<main>
+  ${n ? `<div class="row" style="align-items:flex-end"><span style="font-size:72px;line-height:1.1;font-weight:700;letter-spacing:-1px">${bn(n)}</span><span class="big" style="padding-bottom:12px">টি শব্দ জমেছে</span></div>${dayChart()}
+  <div style="display:flex;flex-wrap:wrap;gap:4px 20px;margin:10px 0 18px">${S.people.filter(p => S.words.some(w => w.p === p.id)).map(p => { const l = S.words.filter(w => w.p === p.id); return `<span class="row" style="gap:8px">${sq(p.id)}${nm(p.id)} ${bn(l.length)}, আজ ${bn(l.filter(w => L.wday(w) === td).length)}</span>`; }).join('')}</div>`
+  : `<p style="font-size:18px;margin-bottom:14px">বাইরে থেকে শেখা নতুন শব্দ এখানে জমাও। সবার শব্দ মিলে এক তালিকা হবে, তারপর ফ্ল্যাশকার্ড আর চ্যালেঞ্জ।</p><button class="btn p w" data-a="newword" style="margin-bottom:18px">প্রথম শব্দ যোগ করো</button>`}
+  <section class="sec"><h2 style="font-size:22px;font-weight:700;line-height:1.3">আজকের চ্যালেঞ্জ</h2>
+  ${dn ? `<p style="font-size:18px">তুমি ${bn(dn.n)}-এ <b>${bn(dn.right)}</b> পেয়েছ। কাল নতুন প্রশ্ন।</p>` : !run && !can.length ? `<p class="g">${n < 4 ? `শুরু করতে অন্তত ৪টা শব্দ লাগবে।` : 'আজকের শব্দগুলো কালকের প্রশ্নে আসবে।'}</p>` : `<p class="g" style="margin-bottom:12px">${bn((run ? run.q : can).length)}টা প্রশ্ন, সবার জন্য একই। দিনে একবার।</p><button class="btn p w" data-a="quiz">${run ? 'বাকিটা দাও' : 'শুরু করো'}</button>`}
+  ${others.length ? `<p class="g" style="margin-top:8px">আজ দিয়েছে: ${others.map(q => `${esc(P(q.p).name)} ${bn(q.right)}/${bn(q.n)}`).join(', ')}</p>` : ''}</section>
+  ${n ? `<section class="sec"><div class="row sp"><div><h2 class="big">ফ্ল্যাশকার্ড</h2><div class="g">${due.length ? `আজ ${bn(due.length)}টা শব্দ ঝালাই বাকি` : 'আজকের সব ঝালাই শেষ'}</div></div>${due.length ? `<button class="btn m no" data-a="flash">দেখো</button>` : ''}</div>
+  ${due.length ? `<div class="g" style="margin:10px 0 6px">একবারে কয়টা দেখবে?</div><div class="seg" role="group" aria-label="একবারে কয়টা">${[10, 20, 30, 50, 0].map(m => `<button data-a="many" data-v="${m}" aria-pressed="${S.many === m}">${m ? bn(m) : 'সব'}</button>`).join('')}</div>` : ''}</section>` : ''}
+  ${wk.length ? `<button class="sec row sp tap" data-a="go" data-v="score" style="width:calc(100% + 40px)"><span><span class="big" style="display:block">স্কোরবোর্ড</span><span class="g">এই সপ্তাহে ${wk.slice(0, 3).map(x => `${nm(x.p.id)} ${bn(x.sum)}`).join(', ')}</span></span>${I(FW, 22, 2)}</button>` : ''}
+  ${n ? `<section class="sec" style="padding-bottom:0"><label for="find" class="big">সব শব্দ</label><input id="find" type="search" placeholder="শব্দ খোঁজো" value="${esc(find)}" autocomplete="off" style="margin-bottom:8px"><div id="list">${wordList()}</div></section>` : ''}</main>` + nav('words');
+};
+V.newword = ({ id }) => {
+  const w = W(id), d = draft.word || w || { w: '', m: '', s: '', a: '', e: '' }, k = S.words.filter(x => isMe(x.p) && L.wday(x) === today()).length, en = 'lang="en" autocapitalize="none" spellcheck="true"';
+  return head(w ? 'শব্দ বদলাও' : 'নতুন শব্দ', w ? '' : `<span class="g no">আজ তোমার ${bn(k)}টি</span>`, 1) + `<main><form data-f="word" data-v="${id || ''}">
+  ${F('w-w', 'Word', d.w, '', en + ' maxlength="40"')}${F('w-m', 'Meaning (English)', d.m, '', en + ' maxlength="160"')}
+  ${F('w-s', 'Synonym (ইচ্ছা হলে)', d.s, '', en + ' maxlength="200"', 'একাধিক হলে কমা দাও')}${F('w-a', 'Antonym (ইচ্ছা হলে)', d.a, '', en + ' maxlength="200"')}
+  <div><label for="w-e">Example sentence (ইচ্ছা হলে)</label><textarea id="w-e" maxlength="300" lang="en">${esc(d.e)}</textarea></div>
+  ${w ? '<button class="btn p">সেভ করো</button>' : '<div class="two"><button class="btn" value="more">সেভ, আরেকটা</button><button class="btn p" value="one">সেভ করো</button></div>'}</form></main>`;
+};
+const facts = w => [['Synonym', w.s], ['Antonym', w.a], ['Example', w.e]].filter(x => x[1]).map(([k, v]) => `<div><div class="g" style="font-size:14px">${k}</div><div lang="en" style="font-size:19px;line-height:1.4;font-weight:500">${esc(v)}</div></div>`).join('');
+V.flash = () => {
+  const l = deck.ids.filter(W), i = deck.i, w = W(l[i]), bar = `<div class="steps" style="height:10px">${l.map((_, k) => `<span style="${k < i ? 'background:' + col(S.me) : ''}"></span>`).join('')}</div>`;
+  if (!w) return head('ফ্ল্যাশকার্ড', '', 1) + `<main class="hold">${bar}<div style="padding:40px 0;text-align:center"><div style="font-size:64px;line-height:1.1;font-weight:700">${bn(deck.known)}/${bn(l.length)}</div><p class="big">টা শব্দ জানতে</p><p class="g" style="margin-top:6px">${deck.known < l.length ? 'বাকিগুলো কাল আবার আসবে।' : 'দারুণ।'}</p></div>${L.due(S.words, S.cards, today()).length ? '<button class="btn w" data-a="flash" style="margin-bottom:10px">আরও দেখো</button>' : ''}<button class="btn p w" data-a="back">শেষ</button></main>`;
+  const days = L.diff(today(), L.next(S.cards[w.id], true, today())[1]);
+  return head('ফ্ল্যাশকার্ড', `<span class="big no">${bn(i + 1)} / ${bn(l.length)}</span>`, 1) + `<main class="hold" style="display:flex;flex-direction:column">${bar}
+  ${deck.open ? `<div class="card"><div lang="en"><div style="font-size:26px;line-height:1.25;font-weight:700">${esc(w.w)}</div><div style="margin-top:6px;font-size:30px;line-height:1.25;font-weight:600">${esc(w.m)}</div></div>${facts(w)}<div class="row g" style="margin-top:auto;gap:8px">${sq(w.p)}${isMe(w.p) ? 'তুমি যোগ করেছ' : esc(P(w.p).name) + ' যোগ করেছে'}</div></div>
+  <div class="two" style="margin-top:18px"><button class="btn know" data-a="rate" data-v="0">জানতাম না<small class="g">কাল আবার আসবে</small></button><button class="btn p know" data-a="rate" data-v="1">জানতাম<small>${days === 1 ? 'কাল আবার আসবে' : bn(days) + ' দিন পরে আসবে'}</small></button></div>`
+  : `<button class="card" data-a="flip" style="align-items:center;justify-content:center;text-align:center"><span class="word" lang="en">${esc(w.w)}</span><span class="g">মনে মনে অর্থটা বলো, তারপর উল্টাও</span></button><button class="btn p w know" data-a="flip" style="margin-top:18px">উল্টাও</button>`}</main>`;
+};
+V.quiz = () => {
+  const z = S.quiz, i = z.res.length - (z.ans ? 1 : 0), q = z.q[i], w = W(q.id) || { w: q.w, m: q.ok || '', s: '', a: '' }, a = z.ans, all = q.k === 'm' ? [] : L.answers(S.words, w, q.k), rest = a ? all.filter(x => !a.ok || L.norm(x) !== L.norm(a.t)) : [];
+  const verdict = () => `<p style="margin-top:20px;font-size:30px;line-height:1.25;font-weight:700;color:${a.ok ? '#2f6b4f' : 'var(--red)'}">${a.ok ? 'ঠিক হয়েছে, +১' : 'ভুল হয়েছে'}</p>${rest.length ? `<p class="g">${a.ok ? 'এগুলোও ঠিক ছিল' : 'ঠিক উত্তর'}: <b class="b" lang="en" style="color:var(--ink)">${esc(rest.join(', '))}</b></p>` : ''}`;
+  return head('আজকের চ্যালেঞ্জ', `<span class="big no">${bn(i + 1)} / ${bn(z.q.length)}</span>`, 1) + `<main class="hold" style="display:flex;flex-direction:column"><div class="steps" role="img" aria-label="${bn(L.sum(z.res))}টি ঠিক">${z.q.map((_, k) => `<span style="${k < z.res.length ? z.res[k] ? 'background:var(--ok)' : 'background:#fff;border:2px solid var(--red)' : k === i ? 'background:#fff;border:2px solid var(--ink)' : ''}"></span>`).join('')}</div>
+  <p class="g" style="margin-top:28px;font-size:18px">${{ m: 'অর্থ কোনটা?', s: 'একটা synonym লেখো', a: 'একটা antonym লেখো' }[q.k]}</p><h2 class="word" lang="en" style="margin-bottom:14px">${esc(q.w)}</h2>
+  ${q.k === 'm' ? q.o.map((o, n) => `<button class="opt ${a ? o === q.ok ? 'ok' : o === a.t ? 'no' : '' : ''}" lang="en" data-a="choose" data-v="${n}" ${a ? 'disabled' : ''}>${esc(o)}</button>`).join('') + (a ? verdict() : '')
+  : a ? `<div class="opt ${a.ok ? 'ok' : 'no'}" lang="en" style="font-size:22px">${esc(a.t) || '<span class="g">উত্তর দাওনি</span>'}</div>${verdict()}` : `<form data-f="quiz"><input id="q-a" lang="en" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="60" value="${esc(z.typed || '')}" aria-label="উত্তর" style="min-height:60px;font-size:22px"><button class="btn p">দেখো ঠিক হলো কিনা</button><button type="button" class="link" data-a="skip">জানি না</button></form>`}
+  ${a ? `<button class="btn p w no" data-a="nextq" style="margin-top:auto">${z.res.length < z.q.length ? 'পরের প্রশ্ন' : 'ফল দেখো'}</button>` : ''}</main>`;
+};
+V.score = () => {
+  const td = today(), me = quizOf(S.me), run = running(), from = { day: td, week: L.weekStart(td), all: '' }[scoreTab], list = L.scores(S, from), bad = me ? me.q.filter(x => x.endsWith(':0')).map(x => x.split(':')).filter(x => W(x[0])) : [];
+  const days = scoreTab === 'week' ? [...Array(7).keys()].map(i => L.add(from, i)) : [...Array(14).keys()].map(i => L.add(td, i - 13));
+  const row = ({ p, q, n, sum }) => { const c = col(p.id), t = q.find(x => x.date === td); return `<section class="per"><div class="top"><div><h2>${esc(p.name)}${isMe(p.id) ? ' (তুমি)' : ''}</h2><span class="g s">${n ? `${bn(n)}টি শব্দ যোগ করেছে` : 'শব্দ যোগ করেনি'}${scoreTab === 'all' && q.length ? `, ${bn(q.length)} দিন চ্যালেঞ্জ` : ''}</span></div><div class="pct">${bn(sum)}</div></div>
+  <div class="blocks" style="height:40px">${scoreTab === 'day' ? t ? t.q.map(x => `<span style="flex:1;border-radius:3px;${x.endsWith(':1') ? 'background:' + c : 'border:2px solid ' + c}"></span>`).join('') : '<span class="g s">আজ এখনো দেয়নি</span>' : days.map(d => { const x = S.quizzes.find(x => x.p === p.id && x.date === d); return `<span style="flex:1;border-radius:3px;background:${x ? part(c, x.right / x.n * 100) : 'var(--empty)'}"></span>`; }).join('')}</div></section>`; };
+  return head('স্কোরবোর্ড', '', 1) + `<main>${me ? `<div class="row sp" style="align-items:flex-end;margin-bottom:16px"><div><div class="g">আজ পেয়েছ</div><div style="font-size:72px;line-height:1.1;font-weight:700;letter-spacing:-1px">${bn(me.right)}<span style="font-size:36px;font-weight:600">/${bn(me.n)}</span></div></div><div style="text-align:right;padding-bottom:10px"><div style="font-size:26px;line-height:1.2;font-weight:700">+${bn(me.right)} XP</div><div class="g">লেভেল ${bn(L.level(L.xp(S, S.me)))}</div></div></div>` : run || L.quiz(S.words, S.quizzes, td).length ? `<button class="btn p w" data-a="quiz" style="margin-bottom:16px">আজকের চ্যালেঞ্জ ${run ? 'শেষ করো' : 'দাও'}</button>` : ''}
+  <div class="seg" role="group" aria-label="সময়">${[['day', 'আজ'], ['week', 'এই সপ্তাহ'], ['all', 'সব মিলিয়ে']].map(([k, t]) => `<button data-a="scoretab" data-v="${k}" aria-pressed="${k === scoreTab}">${t}</button>`).join('')}</div>
+  ${list.map(row).join('') || '<p class="item g">এখনো কেউ শুরু করেনি।</p>'}<p class="g" style="margin-top:10px;font-size:14px">${{ day: 'প্রতি ব্লক একটা প্রশ্ন, ভরা মানে ঠিক।', week: 'প্রতি ব্লক একদিনের চ্যালেঞ্জ, শনি থেকে শুক্র। যত ভরা তত ঠিক।', all: 'নিচের ব্লকগুলো শেষ ১৪ দিনের। যত ভরা তত ঠিক।' }[scoreTab]}</p>
+  ${bad.length ? `<h2 style="margin:24px 0 6px;font-size:20px;font-weight:700">আজ যা ভুল হয়েছে</h2>${bad.map(([id, k]) => { const w = W(id); return `<div class="item"><div class="b" lang="en" style="font-size:18px">${esc(w.w)}</div><div class="g">${KIND[k]}: <span lang="en" style="color:var(--ink)">${esc(k === 'm' ? w.m : L.answers(S.words, w, k).join(', '))}</span></div></div>`; }).join('')}<button class="btn w" data-a="flashbad" style="margin-top:12px">এগুলো ঝালাই করো</button>` : ''}</main>${nav('words')}`;
+};
+V.colour = () => {
+  const on = pickc ?? P(S.me).c, o = S.people.find(p => !isMe(p.id)), bar = (c, n) => `<div class="blocks" aria-hidden="true">${[2, 1, 3, 1, 2, 1, 2, 3, 1, 2].map((h, i) => `<span style="flex:${h};border-radius:3px;background:${i < n ? COL[c] : 'var(--empty)'}"></span>`).join('')}</div>`;
+  return head('তোমার রং', '', 1) + `<main class="hold" style="display:flex;flex-direction:column"><div class="big">${esc(P(S.me).name)} (তুমি)</div>${bar(on, 6)}${o ? `<div class="big" style="margin-top:14px">${esc(o.name)}</div>${bar(o.c, 8)}` : ''}
+  <p class="g" style="margin:22px 0 14px">একটা রং একজনেরই। বদলালে সবার ফোনে বদলাবে।</p><div style="display:grid;grid-template-columns:repeat(5,1fr);gap:16px 8px">${COL.map((c, i) => { const who = S.people.find(p => p.c === i && !isMe(p.id)); return `<button class="swatch" data-a="pickc" data-v="${i}" aria-label="${CNAME[i]}${who ? ', ' + esc(who.name) : ''}" aria-pressed="${i === on}" ${who && S.people.length <= COL.length ? 'disabled' : ''}><i style="background:${c}"></i><span style="min-height:19px;max-width:100%;overflow:hidden;text-overflow:ellipsis">${i === on ? 'তুমি' : who ? esc(who.name) : ''}</span></button>`; }).join('')}</div>
+  <button class="btn p w no" data-a="savec" style="margin-top:auto">সেভ করো</button></main>`;
+};
+function answer(t, ok) { // locks the answer at once, so leaving and coming back does not give a second try
+  const z = S.quiz, q = z.q[z.res.length], w = W(q.id); if (z.ans) return;
+  ok = q.k === 'm' ? t === q.ok : !!w && L.check(S.words, w, q.k, t); z.res.push(ok ? 1 : 0); z.ans = { t, ok }; z.typed = ''; save(); render(1);
+}
+
 const SH = {};
+SH.word = ({ id }) => { const w = W(id); return w ? `<div class="row sp" style="align-items:flex-start"><div lang="en" class="f1"><h1 style="font-size:28px;line-height:1.25;font-weight:700;overflow-wrap:anywhere">${esc(w.w)}</h1><p style="font-size:21px;line-height:1.35;font-weight:600">${esc(w.m)}</p></div><button class="btn i" data-a="close" aria-label="বন্ধ করো">${I('M6 6l12 12M18 6L6 18', 20, 2)}</button></div><div style="display:flex;flex-direction:column;gap:14px;margin-top:14px">${facts(w)}</div><div class="row g" style="gap:8px;margin-top:16px">${sq(w.p)}${isMe(w.p) ? 'তুমি' : esc(P(w.p).name)}, ${day(L.wday(w))}</div>${isMe(w.p) ? `<div class="row" style="gap:20px"><button class="link" data-a="editword" data-v="${id}">বদলাও</button><button class="link" data-a="ask" data-k="word" data-v="${id}">মুছো</button></div>` : ''}` : ''; };
 SH.panel = ({ id, p }) => {
   const t = T(id); if (!t) return ''; const me = isMe(p), d = L.doneLog(S, p, id), mins = L.minsOn(S, p, id), ls = S.logs.filter(l => l.p === p && l.task === id), keys = ls.filter(l => l.key), going = L.isGoing(S, p, id), mine = L.isDone(S, S.me, id), first = [...ls.map(l => l.date), ...S.starts.filter(s => s.p === p && s.task === id).map(s => L.ds(new Date(s.at)))].sort()[0];
   const prev = S.logs.filter(l => l.p === p && l.done && l.task !== id && (!d || l.date < d.date || (l.date === d.date && l.at < d.at))).sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at)[0];
@@ -197,7 +274,7 @@ SH.panel = ({ id, p }) => {
 };
 SH.goal = () => `<div class="row sp" style="margin-bottom:12px"><h1 style="font-size:24px">গ্রুপের লক্ষ্য</h1><button class="btn i" data-a="close" aria-label="বন্ধ করো">${I('M6 6l12 12M18 6L6 18', 20, 2)}</button></div><form data-f="goal">${F('g-n', 'লক্ষ্যের নাম', S.goal.name, 'যেমন: IELTS', 'maxlength="30"')}${F('g-e', 'শেষ দিন', S.goal.end, '', 'type="date"', 'ফাঁকা রাখলে কোনো শেষ সীমা থাকবে না।')}
   <label class="check"><input type="checkbox" id="g-on" ${S.weekly.on ? 'checked' : ''}>সাপ্তাহিক ঘণ্টার লক্ষ্য</label>${F('g-h', 'সপ্তাহে কত ঘণ্টা', bn(S.weekly.h), '', 'inputmode="decimal"')}${F('g-d', 'গ্রুপের ড্রাইভ লিংক', S.drive, 'https://drive.google.com/...', 'inputmode="url"')}<button class="btn p">সবার জন্য সেভ করো</button></form>`;
-SH.ask = ({ k, v }) => `<h1 style="font-size:24px">${{ chat: 'মেসেজটা মুছবে?', log: 'লগটা মুছবে?', notice: 'নোটিশটা মুছবে?', task: 'টাস্কটা মুছবে?', out: 'লগ আউট করবে?', reset: 'রিসেট লিংক বানাবে?' }[k]}</h1><p style="margin:6px 0 18px">${{ chat: 'সবার চ্যাট থেকে চলে যাবে। কেউ আগেই নোটিফিকেশনে দেখে থাকতে পারে।', log: 'এর ঘণ্টা আর XP চলে যাবে।', notice: 'সবার বোর্ড থেকে চলে যাবে।', task: 'এই টাস্কের XP সবার কাছ থেকে চলে যাবে। পড়ার ঘণ্টা থাকবে।', out: 'আবার ঢুকতে নাম আর পাসওয়ার্ড লাগবে।', reset: 'লিংকটা পেলে যে কেউ এই নামে ঢুকতে পারবে, তাই শুধু তাকেই পাঠাও। তুমি বানিয়েছ, এটা নোটিশ বোর্ডে সবাই দেখবে।' }[k]}</p><div class="two"><button class="btn" data-a="close">থাক</button><button class="btn p" data-a="del" data-k="${k}" data-v="${v || ''}">${{ out: 'লগ আউট', reset: 'বানাও' }[k] || 'মুছো'}</button></div>`;
+SH.ask = ({ k, v }) => `<h1 style="font-size:24px">${{ word: 'শব্দটা মুছবে?', chat: 'মেসেজটা মুছবে?', log: 'লগটা মুছবে?', notice: 'নোটিশটা মুছবে?', task: 'টাস্কটা মুছবে?', out: 'লগ আউট করবে?', reset: 'রিসেট লিংক বানাবে?' }[k]}</h1><p style="margin:6px 0 18px">${{ word: 'সবার তালিকা আর ফ্ল্যাশকার্ড থেকে চলে যাবে।', chat: 'সবার চ্যাট থেকে চলে যাবে। কেউ আগেই নোটিফিকেশনে দেখে থাকতে পারে।', log: 'এর ঘণ্টা আর XP চলে যাবে।', notice: 'সবার বোর্ড থেকে চলে যাবে।', task: 'এই টাস্কের XP সবার কাছ থেকে চলে যাবে। পড়ার ঘণ্টা থাকবে।', out: 'আবার ঢুকতে নাম আর পাসওয়ার্ড লাগবে।', reset: 'লিংকটা পেলে যে কেউ এই নামে ঢুকতে পারবে, তাই শুধু তাকেই পাঠাও। তুমি বানিয়েছ, এটা নোটিশ বোর্ডে সবাই দেখবে।' }[k]}</p><div class="two"><button class="btn" data-a="close">থাক</button><button class="btn p" data-a="del" data-k="${k}" data-v="${v || ''}">${{ out: 'লগ আউট', reset: 'বানাও' }[k] || 'মুছো'}</button></div>`;
 SH.made = ({ code }) => `<h1 style="font-size:24px">গ্রুপ তৈরি হয়েছে</h1><p style="margin:6px 0">বন্ধুরা যোগ দিতে এই কোডটা লাগবে:</p><div style="font-size:36px;font-weight:700;letter-spacing:2px">${esc(code)}</div><p class="g" style="margin:6px 0 18px">পরে ঘণ্টার বোতামে চাপলেও কোডটা পাবে।</p><button class="btn p w" data-a="close">ঠিক আছে</button>`;
 const askSetup = () => { if (N && !S.setup) sheet = { s: 'setup' }; };
 SH.setup = () => { // first time on this phone
@@ -218,16 +295,19 @@ function notify(k, title, body, wait = 0) { const m = S.prefs[k]; if (m === 2) r
 let lastKey = '';
 function render(top) {
   const c = !S.ready ? { s: 'wait' } : S.in ? stack[stack.length - 1] : { s: 'login' }, key = c.s + (c.id || '') + (c.s === 'chat' ? room : ''), y = $('#app main')?.scrollTop || 0;
+  if (top) $('#toast').textContent = '';
   if (c.s === 'notice') { S.seenNotice = Date.now(); save(); }
   if (c.s === 'chat') { S.seenChat[room] = Date.now(); save(); }
+  document.documentElement.style.setProperty('--mine', col(S.me) + '30');
   $('#app').innerHTML = V[c.s](c);
   const m = $('#app main'); if (c.s === 'chat') m.scrollTop = m.scrollHeight; else if (key === lastKey && !top) m.scrollTop = y;
   lastKey = key; drawSheet(); live();
 }
 function drawSheet() { const h = sheet && SH[sheet.s](sheet); if (h) $('#toast').textContent = ''; $('#sheet').innerHTML = h ? `<div class="sh" role="dialog" aria-modal="true">${h}</div>` : ''; }
+const swap = (s, x = {}) => { sheet = null; stack[stack.length - 1] = { s, ...x }; render(1); };
 const go = (s, x = {}) => { sheet = null; stack.push({ s, ...x }); render(1); };
 const tab = s => { sheet = null; editing = null; stack = s === 'board' ? [{ s }] : [{ s: 'board' }, { s }]; render(1); };
-window.goBack = () => { if (sheet) { sheet = null; drawSheet(); return true; } if (S.in && stack.length > 1) { const c = stack.pop(); if (c.s === 'log' && editing) { editing = null; draft.log = null; } if (c.s === 'newtask') draft.task = null; render(1); return true; } return false; };
+window.goBack = () => { if (sheet) { sheet = null; drawSheet(); return true; } if (S.in && stack.length > 1) { const c = stack.pop(); if (c.s === 'log' && editing) { editing = null; draft.log = null; } if (c.s === 'newtask') draft.task = null; if (c.s === 'newword') draft.word = null; render(1); return true; } return false; };
 
 const entry = () => { const d = draft.log, h = num(d.h); return { id: editing || 'new', p: S.me, task: logMode === 'extra' ? null : d.task, min: Math.round(h * 60), date: d.date, at: Date.now(), key: d.key.trim(), stuck: d.stuck.trim(), done: logMode !== 'extra' && d.done }; };
 const withLog = e => ({ ...S, logs: [...S.logs.filter(l => l.id !== e.id), e] });
@@ -244,6 +324,21 @@ function live() { // live XP lines on the two forms
 const err = (id, m) => { $('#' + id + '-e').textContent = m; $('#' + id).focus(); return false; };
 
 const A = {
+  newword: () => { draft.word = null; go('newword'); }, editword: d => { draft.word = null; go('newword', { id: d.v }); }, word: d => { sheet = { s: 'word', id: d.v }; drawSheet(); }, more: () => { more += 50; $('#list').innerHTML = wordList(); },
+  many: d => { S.many = +d.v; save(); render(); }, scoretab: d => { scoreTab = d.v; render(); }, colour: () => { pickc = null; go('colour'); }, pickc: d => { pickc = +d.v; render(); },
+  savec: () => { if (pickc !== null && pickc !== P(S.me).c) { S.people = S.people.map(p => isMe(p.id) ? { ...p, c: pickc, color: pickc } : p); send(DB.colour(pickc)); goBack(); toast('রং বদলেছে'); } else goBack(); },
+  flash: () => { const l = L.due(S.words, S.cards, today()); deck = { ids: l.slice(0, S.many || l.length).map(w => w.id), i: 0, known: 0 }; stack[stack.length - 1].s === 'flash' ? render(1) : go('flash'); },
+  flashbad: () => { deck = { ids: [...new Set(quizOf(S.me).q.filter(x => x.endsWith(':0')).map(x => x.split(':')[0]))], i: 0, known: 0 }; go('flash'); },
+  flip: () => { deck.open = true; render(1); },
+  rate: d => { const id = deck.ids.filter(W)[deck.i], k = d.v === '1', c = L.next(S.cards[id], k, today()); S.cards = { ...S.cards, [id]: c }; send(DB.cards({ [id]: c })); deck.i++; deck.open = false; if (k) deck.known++; render(1); },
+  quiz: () => { if (quizOf(S.me)) return toast('আজকেরটা দেওয়া হয়ে গেছে'); if (!running()) { S.quiz = { d: today(), me: S.me, q: L.quiz(S.words, S.quizzes, today()).map(q => ({ ...q, w: W(q.id).w })), res: [] }; save(); } if (S.quiz.res.length === S.quiz.q.length && !S.quiz.ans) return A.nextq(); go('quiz'); },
+  choose: d => answer(S.quiz.q[S.quiz.res.length].o[+d.v]), skip: () => answer(''),
+  nextq: () => {
+    const z = S.quiz; z.ans = null; save(); if (z.res.length < z.q.length) return render(1);
+    const x = { p: S.me, date: z.d, n: z.q.length, right: L.sum(z.res), at: Date.now(), q: z.q.map((q, i) => `${q.id}:${q.k}:${z.res[i]}`) }, id = S.me + '_' + z.d, wrong = Object.fromEntries(z.q.filter((_, i) => !z.res[i]).map(q => [q.id, [0, today()]])), was = L.level(L.xp(S, S.me));
+    S = { ...S, quizzes: [...S.quizzes.filter(q => q.id !== id), { ...x, id }], cards: { ...S.cards, ...wrong }, quiz: null }; save(); send(DB.put('quizzes', id, x), { t: 'quiz', id }); if (Object.keys(wrong).length) send(DB.cards(wrong));
+    scoreTab = 'day'; stack[stack.length - 1].s === 'quiz' ? swap('score') : go('score'); const lv = L.level(L.xp(S, S.me)); if (lv > was) { sheet = { s: 'gain', x: x.right, up: 1, lv, name: 'শব্দের চ্যালেঞ্জ' }; drawSheet(); }
+  },
   back: () => goBack(), close: () => { const next = sheet?.s === 'made'; sheet = null; if (next) askSetup(); drawSheet(); }, tab: d => { if (d.v === 'log' && editing) draft.log = null; tab(d.v); }, go: d => go(d.v), person: d => go('person', { id: d.v }),
   panel: d => { sheet = { s: 'panel', id: d.v, p: d.p }; drawSheet(); }, goal: () => { sheet = { s: 'goal' }; drawSheet(); }, ask: d => { sheet = { s: 'ask', k: d.k, v: d.v }; drawSheet(); },
   reset: d => { sheet = { s: 'ask', k: 'reset', v: d.v }; drawSheet(); }, share: () => share(sheet.text),
@@ -269,7 +364,7 @@ const A = {
     if (k === 'out') { S.ready = false; render(); return DB.logout(N && JSON.parse(N.status()).token); }
     if (k === 'reset') { toast('বানাচ্ছি...'); try { const { code, notice } = await DB.makeReset(v); push({ t: 'notice', id: notice }); const n = P(v).name; sheet = { s: 'reset', id: v, text: PUSH_URL ? `Ebar Serious! ${poss(n)} নতুন পাসওয়ার্ড দাও (১ ঘণ্টার মধ্যে): ${PUSH_URL}/r#${code}` : `Ebar Serious! ${poss(n)} রিসেট কোড (১ ঘণ্টার মধ্যে): ${code}` }; drawSheet(); } catch (e) { toast(e.code === 'unavailable' ? 'ইন্টারনেট নেই' : 'বানানো যায়নি, আবার চেষ্টা করো'); } return; }
     const col = k + 's', x = S[col].find(i => i.id === v); if (!x) return;
-    if (k === 'chat') return send(DB.unsay(x.room, x)); if (k === 'task') draft.log = null;
+    if (k === 'chat') return send(DB.unsay(x.room, x)); if (k === 'task') draft.log = null; if (k === 'word') toast('মুছে গেছে');
     send(DB.del(col, x)); render();
   }
 };
@@ -281,6 +376,9 @@ document.addEventListener('input', e => {
   const i = e.target, v = i.type === 'checkbox' ? i.checked : i.value, er = $('#' + i.id + '-e'); if (er) er.textContent = '';
   if (i.id.startsWith('l-') && draft.log) draft.log[i.id.slice(2)] = v;
   if (i.id.startsWith('t-')) draft.task = { name: $('#t-name').value, link: $('#t-link').value, h: $('#t-h').value, due: $('#t-due').value, note: $('#t-note').value };
+  if (i.id.startsWith('w-') && i.form) draft.word = { w: $('#w-w').value, m: $('#w-m').value, s: $('#w-s').value, a: $('#w-a').value, e: $('#w-e').value };
+  if (i.id === 'q-a') S.quiz.typed = v;
+  if (i.id === 'find') { find = v; more = 30; $('#list').innerHTML = wordList(); }
   if (i.id === 'notice' || i.id === 'chat') { draft[i.id] = v; const m = v.match(/@([^\s@]*)$/), s = $('#sug'), o = m ? ['সবাই', ...S.people.filter(p => !isMe(p.id)).map(p => p.name)].filter(n => n.startsWith(m[1])) : []; s.hidden = !o.length; s.innerHTML = o.map(n => `<button type="button" data-a="mention" data-v="${esc(n)}">@${esc(n)}</button>`).join(''); }
   live();
 });
@@ -308,6 +406,15 @@ document.addEventListener('submit', e => {
     S = withLog(n); send(DB.put('logs', n.id, n), old ? null : { t: 'log', id: n.id, lv: L.level(L.xp(S, S.me)) > L.level(b) ? L.level(L.xp(S, S.me)) : 0 }); const a = L.xp(S, S.me); draft.log = null; editing = null; logMode = 'task'; tab('board');
     if (a > b) { sheet = { s: 'gain', x: a - b, up: L.level(a) > L.level(b), lv: L.level(a), name: n.task ? T(n.task).name : 'অতিরিক্ত অনুশীলন' }; drawSheet(); } else toast('সেভ হয়েছে'); return;
   }
+  if (f === 'word') {
+    const x = { w: val('w-w'), m: val('w-m'), s: L.words(val('w-s')).join(', '), a: L.words(val('w-a')).join(', '), e: val('w-e') }, id = e.target.dataset.v, twin = L.same(S.words, x.w, id), was = W(id);
+    if (!L.norm(x.w)) return err('w-w', 'শব্দটা লেখো'); if (twin) return err('w-w', `এটা আগে থেকেই আছে, ${isMe(twin.p) ? 'তুমি' : P(twin.p).name} যোগ করেছ${isMe(twin.p) ? '' : 'ে'}`);
+    if (!x.m) return err('w-m', 'অর্থটা লেখো'); if (/[\u0980-\u09ff]/.test(x.m)) return err('w-m', 'অর্থটা ইংরেজিতে লেখো');
+    const k = id || DB.newId(), n = was ? { ...was, ...x } : { ...x, p: S.me, at: Date.now() }; S = { ...S, words: [...S.words.filter(q => q.id !== k), { ...n, id: k }] }; send(DB.put('words', k, n)); draft.word = null;
+    if (!id && e.submitter?.value === 'more') { render(1); toast(`${x.w} সেভ হয়েছে`); return $('#w-w').focus(); }
+    goBack(); return toast(id ? 'সেভ হয়েছে' : `${x.w} সেভ হয়েছে`);
+  }
+  if (f === 'quiz') { const a = val('q-a'); if (!a) return $('#q-a').focus(); return answer(a); }
   if (f === 'goal') { const h = num(val('g-h')), d = url(val('g-d')); if (d === null) return err('g-d', 'লিংকটা ঠিক নেই'); if ($('#g-on').checked && !(h > 0 && h <= 168)) return err('g-h', '১ থেকে ১৬৮'); send(DB.group({ goal: val('g-n'), end: val('g-e'), weekOn: $('#g-on').checked, weekH: h > 0 ? h : S.weekly.h, drive: d })); sheet = null; drawSheet(); return toast('সেভ হয়েছে'); }
   if (f === 'notice' || f === 'chat') { const t = val(f); if (!t) return; const id = DB.newId(), m = { p: S.me, at: Date.now(), text: t }; draft[f] = ''; $('#' + f).value = ''; if (f === 'notice') { month = null; send(DB.put('notices', id, m), { t: 'notice', id }); } else send(DB.say(room, id, m), { t: 'msg', room: DB.room(room), id }); if (f === 'chat') $('#chat').focus(); }
 });
@@ -316,12 +423,19 @@ let queued = 0;
 function refresh() {
   if (queued) return; queued = requestAnimationFrame(() => {
     queued = 0; const a = document.activeElement, c = S.in ? stack[stack.length - 1].s : '';
-    if (S.in && /^(log|newtask)$/.test(c) && $('#app form') || (sheet && sheet.s === 'goal') || (!S.in && S.ready && $('[data-f=login],[data-f=reset]') && !S.replaced)) return;
-    const keep = a && /^(notice|chat)$/.test(a.id) ? [a.id, a.selectionStart] : null, sug = $('#sug')?.innerHTML; render();
+    if (S.in && /^(log|newtask|newword|quiz|flash|colour)$/.test(c) && $('#app form,#app .hold') || (sheet && sheet.s === 'goal') || (!S.in && S.ready && $('[data-f=login],[data-f=reset]') && !S.replaced)) return;
+    const keep = a && /^(notice|chat|find)$/.test(a.id) ? [a.id, a.selectionStart] : null, sug = $('#sug')?.innerHTML; render();
     if (keep) { const i = $('#' + keep[0]); if (i) { i.focus(); i.setSelectionRange(keep[1], keep[1]); if (sug) { $('#sug').innerHTML = sug; $('#sug').hidden = !/@[^\s@]*$/.test(i.value); } } }
   });
 }
-const RULE = { tasks: t => ({ ...t, link: url(t.link) || '', h: +t.h || 1, due: /^\d{4}-\d\d-\d\d$/.test(t.due) ? t.due : null }) }; // never trust a link from outside
+// Colours: what each person chose. A member without one takes the free colour shown for them, once.
+let pinned = false;
+function paint() {
+  const c = L.colours(S.people, COL.length), me = S.people.find(isMeP); S.people = S.people.map(p => ({ ...p, c: c[p.id] }));
+  if (me && me.color === undefined && !pinned) { pinned = true; DB.colour(c[me.id]).catch(e => console.warn(e)); }
+}
+const isMeP = p => p.id === S.me, text = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
+const RULE = { words: w => ({ ...w, w: text(w.w, 40), m: text(w.m, 160), s: text(w.s, 200), a: text(w.a, 200), e: text(w.e, 300), at: +w.at || 0 }), quizzes: q => ({ ...q, right: +q.right || 0, n: +q.n || 10, q: Array.isArray(q.q) ? q.q.map(String) : [] }), tasks: t => ({ ...t, link: url(t.link) || '', h: +t.h || 1, due: /^\d{4}-\d\d-\d\d$/.test(t.due) ? t.due : null }) }; // never trust a link from outside
 let sent = ''; function device(now) { // tells the sender program where this phone is
   if (!N || !S.in) return; const t = JSON.parse(N.status()).token, k = S.me + t + JSON.stringify(S.prefs); if (!t) return now === 9 ? 0 : setTimeout(device, 5000, (now || 0) + 1);
   if (k !== sent) { sent = k; DB.device(t, S.prefs).catch(e => { sent = ''; console.warn(e); }); }
@@ -330,7 +444,7 @@ window.onPush = (title, body, d) => { const c = S.in && stack[stack.length - 1].
 window.launched = () => { // opened from a notification or a reset link
   if (!N) return; let d; try { d = JSON.parse(N.launch()); } catch { return; }
   if (d.reset && !S.in) { resetting = d.reset; render(1); } else if (d.reset) toast('আগে লগ আউট করো, তারপর লিংকে চাপো');
-  if (S.in && d.go && V[d.go]) { if (d.go === 'chat' && d.room) room = d.room; tab(d.go); }
+  if (S.in && d.go && NAV.some(n => n[0] === d.go)) { if (d.go === 'chat' && d.room) room = d.room; tab(d.go); }
 };
 if (!N) { // in a browser: the Back button, the Esc key and reset links
   const h = location.hash.slice(1); if (/^[0-9a-f]{32}\.[a-z0-9]{28}$/.test(h)) resetting = h;
@@ -340,7 +454,7 @@ if (!N) { // in a browser: the Back button, the Esc key and reset links
 }
 DB.start(p => {
   const was = S.in; for (const k in RULE) if (p[k]) p[k] = p[k].map(RULE[k]);
-  Object.assign(S, p); if ('in' in p) { if (!p.in) { stack = [{ s: 'board' }]; sheet = null; } render(1); if (!was || !p.in) launched(); device(); } else refresh();
+  Object.assign(S, p); if (p.people) paint(); if ('in' in p) { if (!p.in) { stack = [{ s: 'board' }]; sheet = null; } render(1); if (!was || !p.in) launched(); device(); } else refresh();
 });
 const back = () => { if (document.hidden) return; news(); if (sheet?.s === 'setup') drawSheet(); };
 addEventListener('focus', back); setTimeout(news, 3000);

@@ -1,7 +1,7 @@
 // Everything that talks to Firebase. The screens only use window.DB.
 import { initializeApp } from 'firebase/app';
 import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, connectAuthEmulator, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, deleteUser } from 'firebase/auth';
-import { initializeFirestore, persistentLocalCache, connectFirestoreEmulator, doc, collection, getDoc, onSnapshot, query, where, orderBy, writeBatch, setDoc, deleteDoc, serverTimestamp, Timestamp, terminate, clearIndexedDbPersistence, waitForPendingWrites } from 'firebase/firestore';
+import { initializeFirestore, persistentLocalCache, connectFirestoreEmulator, doc, collection, getDoc, onSnapshot, query, where, orderBy, writeBatch, setDoc, updateDoc, deleteDoc, serverTimestamp, Timestamp, terminate, clearIndexedDbPersistence, waitForPendingWrites } from 'firebase/firestore';
 
 const PROJECT = 'ebar-serious', DOMAIN = PROJECT + '.firebaseapp.com';
 const app = initializeApp({ apiKey: 'AIzaSyB1-nBUGnt-NRskqDYtI6nRAiNP4AvaFFU', projectId: PROJECT, authDomain: DOMAIN });
@@ -48,9 +48,10 @@ async function recheck() { // was this login replaced by a password reset?
 function listen() {
   const rooms = new Set(), chats = {};
   const room = peer => { if (rooms.has(peer)) return; rooms.add(peer); sync('chat', `rooms/${roomOf(peer)}/msgs`, 300, l => { chats[peer] = l.map(x => ({ ...x, room: peer })); out({ chats: Object.values(chats).flat() }); }); };
-  sync('members', 'members', 0, l => { out({ people: l.sort((a, b) => a.at - b.at).map((p, c) => ({ id: p.id, name: p.name, c })) }); l.forEach(p => p.id !== me && room(p.id)); });
+  sync('members', 'members', 0, l => { out({ people: l.sort((a, b) => a.at - b.at).map((p, c) => ({ id: p.id, name: p.name, color: p.color, c })) }); l.forEach(p => p.id !== me && room(p.id)); });
   room('group');
-  for (const k of ['tasks', 'logs', 'starts', 'notices']) sync(k, k, 0, l => out({ [k]: l.sort((a, b) => (a.at || 0) - (b.at || 0)) }));
+  for (const k of ['tasks', 'logs', 'starts', 'notices', 'words', 'quizzes']) sync(k, k, 0, l => out({ [k]: l.sort((a, b) => (a.at || 0) - (b.at || 0)) }));
+  stops.push(onSnapshot(doc(fs, 'cards', me), s => out({ cards: s.data()?.c || {} }), () => { }));
   stops.push(onSnapshot(doc(fs, 'config/group'), s => { const g = s.data(); if (g) out({ goal: { name: g.goal, end: g.end }, weekly: { on: g.weekOn, h: g.weekH }, drive: g.drive, code: g.code }); }, () => { }));
 }
 const stop = () => { stops.forEach(f => f()); stops = []; me = null; };
@@ -97,6 +98,8 @@ const DB = {
   del(col, data) { return DB.put(col, data.id, { ...data, x: true }); },
   say(peer, id, data) { return setDoc(doc(fs, `rooms/${roomOf(peer)}/msgs`, id), { ...data, u: serverTimestamp() }); },
   unsay(peer, d) { return DB.say(peer, d.id, { p: d.p, at: d.at, text: '', x: true }); },
+  cards(c) { return setDoc(doc(fs, 'cards', me), { c }, { merge: true }); }, // only my own flashcard days; sends just the changed ones
+  colour(n) { return updateDoc(doc(fs, 'members', me), { color: n, u: serverTimestamp() }); },
   group(g) { return setDoc(doc(fs, 'config/group'), g, { merge: true }); },
   async device(token, prefs) { return setDoc(doc(fs, 'devices', await sha(token)), { m: me, token, prefs }); },
 
