@@ -94,7 +94,7 @@ const DB = {
     await signOut(auth); await terminate(fs).catch(() => { }); await clearIndexedDbPersistence(fs).catch(() => { }); location.reload();
   },
 
-  put(col, id, data) { const { id: _, u, ...x } = data; return setDoc(doc(fs, col, id), { ...x, u: serverTimestamp() }); },
+  put(col, id, data) { const { id: _, u, ...x } = data; for (const k in x) if (x[k] === undefined) delete x[k]; return setDoc(doc(fs, col, id), { ...x, u: serverTimestamp() }); },
   del(col, data) { return DB.put(col, data.id, { ...data, x: true }); },
   say(peer, id, data) { return setDoc(doc(fs, `rooms/${roomOf(peer)}/msgs`, id), { ...data, u: serverTimestamp() }); },
   unsay(peer, d) { return DB.say(peer, d.id, { p: d.p, at: d.at, text: '', x: true }); },

@@ -500,7 +500,7 @@ function paint() {
   if (me && me.color === undefined && !pinned) { pinned = true; DB.colour(c[me.id]).catch(e => console.warn(e)); }
 }
 const isMeP = p => p.id === S.me, text = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
-const RULE = { words: w => ({ ...w, w: text(w.w, 40), m: text(w.m, 160), s: text(w.s, 200), a: text(w.a, 200), e: text(w.e, 500), l: [1, 2, 3].includes(w.l) ? w.l : undefined, at: +w.at || 0 }), quizzes: q => ({ ...q, right: +q.right || 0, n: +q.n || 10, q: Array.isArray(q.q) ? q.q.map(String) : [] }), tasks: t => ({ ...t, link: url(t.link) || '', h: +t.h || 1, due: /^\d{4}-\d\d-\d\d$/.test(t.due) ? t.due : null }) }; // never trust a link from outside
+const RULE = { words: ({ l, ...w }) => ({ ...w, w: text(w.w, 40), m: text(w.m, 160), s: text(w.s, 200), a: text(w.a, 200), e: text(w.e, 500), ...([1, 2, 3].includes(l) ? { l } : {}), at: +w.at || 0 }), quizzes: q => ({ ...q, right: +q.right || 0, n: +q.n || 10, q: Array.isArray(q.q) ? q.q.map(String) : [] }), tasks: t => ({ ...t, link: url(t.link) || '', h: +t.h || 1, due: /^\d{4}-\d\d-\d\d$/.test(t.due) ? t.due : null }) }; // never trust a link from outside
 let sent = ''; function device(now) { // tells the sender program where this phone is
   if (!N || !S.in) return; const { token: t, code } = JSON.parse(N.status()), p = { ...S.prefs, code: code || 0 }, k = S.me + t + JSON.stringify(p); if (!t) return now === 9 ? 0 : setTimeout(device, 5000, (now || 0) + 1);
   if (k !== sent) { sent = k; DB.device(t, p).catch(e => { sent = ''; console.warn(e); }); }
