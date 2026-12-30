@@ -83,7 +83,7 @@ async function notesFor(env, me, q) {
 // A newer app on the website? Tells every phone that still has an older one, once for each version.
 const SITE = 'https://ebar.xdimension.pro.bd';
 async function release(env) {
-  const r = await fetch(SITE + '/version.json', { headers: { 'Cache-Control': 'no-cache' } }); if (!r.ok) return; const v = await r.json(); if (!Number.isInteger(v.code)) return;
+  const r = await fetch(SITE + '/version.json', { headers: { 'Cache-Control': 'no-cache' } }); if (!r.ok) return; const v = await r.json(); if (!(Number.isInteger(v.code) && v.code >= 14)) return; // 14 is the first build that knows about this
   const told = await get(env, 'config/version'); if (told && told.code >= v.code) return;
   const w = await call(env, API + DB + '/config/version', { method: 'PATCH', body: JSON.stringify({ fields: { code: { integerValue: String(v.code) } } }) }); if (!w.ok) throw new Error('save ' + w.status);
   const old = (await all(env, 'devices')).filter(d => !(d.prefs?.code >= v.code)), name = bn(String(v.name).slice(0, 10));
