@@ -54,8 +54,15 @@ with sp() as p:
     assert g.evaluate("S.words.find(w=>w.w==='<b>ephemeral').s")=='fleeting, brief' and g.locator('#list b:has-text("ephemeral")').count()==0 and g.evaluate("!!S.words.find(w=>w.w==='transient')")
     g.locator('#list button:has-text("transient")').click();t('[data-a=editword]');g.fill('#w-a','permanent');t('form .btn.p');g.wait_for_timeout(60);assert g.evaluate("S.words.find(w=>w.w==='transient').a")=='permanent';g.locator('#list button:has-text("transient")').click();t('.sh [data-a=ask]');t('[data-a=del]');g.wait_for_timeout(80);assert g.evaluate("!S.words.some(w=>w.w==='transient')")
     # flashcards: how many, flip, come back later
-    n=g.evaluate("L.due(S.words,S.cards,today()).length");t('[data-a=many][data-v="10"]');t('[data-a=flash]');sh('cardfront');ov('cardfront');assert '১ / ১০' in TX();t('.know');assert 'কাল আবার আসবে' in TX() and '৩ দিন পরে' in TX();sh('cardback');ov('cardback');t('[data-a=rate][data-v="1"]')
-    for i in range(9):t('.know');t('[data-a=rate][data-v="%d"]'%(i%2))
+    n=g.evaluate("L.due(S.words,S.cards,today()).length");t('[data-a=many][data-v="10"]');t('[data-a=flash]');sh('cardfront');ov('cardfront');assert '১ / ১০' in TX();t('.know');assert 'একটু পরে আবার' in TX() and '৩ দিন পরে' in TX();sh('cardback');ov('cardback');t('[data-a=rate][data-v="1"]')
+    order=g.evaluate('deck.all');assert len(set(order))==10 and sorted(order)==sorted(g.evaluate("[...deck.all]"));miss=[]
+    for i in range(9):
+        cid=g.evaluate('deck.q[0]');t('.know')
+        if i%2==0:miss.append(cid)
+        t('[data-a=rate][data-v="%d"]'%(i%2))
+    assert '৬ / ১০' in TX() and g.evaluate('deck.q')==miss and 'আবার চেষ্টা করো' in TX();sh('cardagain');t('.know');assert 'এবার পেরেছি' in TX() and 'কাল আবার আসবে' in TX();t('[data-a=rate][data-v="0"]');assert g.evaluate('deck.q')==miss[1:]+miss[:1]
+    for i in range(5):t('.know');t('[data-a=rate][data-v="1"]')
+    assert g.evaluate("m=>m.every(i=>S.cards[i][0]===0&&S.cards[i][1]===L.add(today(),1))",miss);assert g.evaluate("(()=>{const s=[...Array(20).keys()],o=new Set();for(let i=0;i<8;i++){const r=round(s).q;if([...r].sort((a,b)=>a-b).join()!==s.join())return false;o.add(r.join())}return o.size>6})()")
     g.wait_for_timeout(60);sh('carddone');assert '৫/১০' in TX(),TX();assert g.evaluate("L.due(S.words,S.cards,today()).length")==n-10;t('[data-a=back]')
     # challenge: every answer locked, leaving half way keeps it, one try a day
     t('[data-a=quiz]');sh('quiz0');kinds=set()

@@ -9,7 +9,7 @@ android {
         applicationId 'bd.ami.ebarserious'
         minSdk 24
         targetSdk 34
-        versionCode 12
+        versionCode 13
         versionName '1.1'
     }
     // The permanent key lives only in GitHub secrets and in the owner's backup.

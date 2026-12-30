@@ -215,14 +215,16 @@ V.newword = ({ id }) => {
   ${w ? '<button class="btn p">সেভ করো</button>' : '<div class="two"><button class="btn" value="more">সেভ, আরেকটা</button><button class="btn p" value="one">সেভ করো</button></div>'}</form></main>`;
 };
 const facts = w => [['Synonym', w.s], ['Antonym', w.a], ['Example', w.e]].filter(x => x[1]).map(([k, v]) => `<div><div class="g" style="font-size:14px">${k}</div><div lang="en" style="font-size:19px;line-height:1.4;font-weight:500">${esc(v)}</div></div>`).join('');
+// A round of flashcards: q = cards still to come. A missed card goes to the back of the round until it is known.
+const round = ids => { const a = [...ids]; for (let i = a.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [a[i], a[k]] = [a[k], a[i]]; } return { all: a, q: [...a], missed: {}, known: 0, open: false }; };
 V.flash = () => {
-  const l = deck.ids.filter(W), i = deck.i, w = W(l[i]), bar = `<div class="steps" style="height:10px">${l.map((_, k) => `<span style="${k < i ? 'background:' + col(S.me) : ''}"></span>`).join('')}</div>`;
-  if (!w) return head('ফ্ল্যাশকার্ড', '', 1) + `<main class="hold">${bar}<div style="padding:40px 0;text-align:center"><div style="font-size:64px;line-height:1.1;font-weight:700">${bn(deck.known)}/${bn(l.length)}</div><p class="big">টা শব্দ জানতে</p><p class="g" style="margin-top:6px">${deck.known < l.length ? 'বাকিগুলো কাল আবার আসবে।' : 'দারুণ।'}</p></div>${L.due(S.words, S.cards, today()).length ? '<button class="btn w" data-a="flash" style="margin-bottom:10px">আরও দেখো</button>' : ''}<button class="btn p w" data-a="back">শেষ</button></main>`;
+  deck.q = deck.q.filter(W); const all = deck.all.filter(W), done = all.length - new Set(deck.q).size, w = W(deck.q[0]), again = w && deck.missed[w.id], bar = `<div class="steps" style="height:10px">${all.map((_, k) => `<span style="${k < done ? 'background:' + col(S.me) : ''}"></span>`).join('')}</div>`;
+  if (!w) return head('ফ্ল্যাশকার্ড', '', 1) + `<main class="hold">${bar}<div style="padding:40px 0;text-align:center"><div style="font-size:64px;line-height:1.1;font-weight:700">${bn(deck.known)}/${bn(all.length)}</div><p class="big">টা শব্দ প্রথমবারেই জানতে</p><p class="g" style="margin-top:6px">${deck.known < all.length ? 'বাকিগুলো কাল আবার আসবে।' : 'দারুণ।'}</p></div>${L.due(S.words, S.cards, today()).length ? '<button class="btn w" data-a="flash" style="margin-bottom:10px">আরও দেখো</button>' : ''}<button class="btn p w" data-a="back">শেষ</button></main>`;
   const days = L.diff(today(), L.next(S.cards[w.id], true, today())[1]);
-  return head('ফ্ল্যাশকার্ড', `<span class="big no">${bn(i + 1)} / ${bn(l.length)}</span>`, 1) + `<main class="hold" style="display:flex;flex-direction:column">${bar}
+  return head('ফ্ল্যাশকার্ড', `<span class="big no">${bn(done + 1)} / ${bn(all.length)}</span>`, 1) + `<main class="hold" style="display:flex;flex-direction:column">${bar}
   ${deck.open ? `<div class="card"><div lang="en"><div style="font-size:26px;line-height:1.25;font-weight:700">${esc(w.w)}</div><div style="margin-top:6px;font-size:30px;line-height:1.25;font-weight:600">${esc(w.m)}</div></div>${facts(w)}<div class="row g" style="margin-top:auto;gap:8px">${sq(w.p)}${isMe(w.p) ? 'তুমি যোগ করেছ' : esc(P(w.p).name) + ' যোগ করেছে'}</div></div>
-  <div class="two" style="margin-top:18px"><button class="btn know" data-a="rate" data-v="0">জানতাম না<small class="g">কাল আবার আসবে</small></button><button class="btn p know" data-a="rate" data-v="1">জানতাম<small>${days === 1 ? 'কাল আবার আসবে' : bn(days) + ' দিন পরে আসবে'}</small></button></div>`
-  : `<button class="card" data-a="flip" style="align-items:center;justify-content:center;text-align:center"><span class="word" lang="en">${esc(w.w)}</span><span class="g">মনে মনে অর্থটা বলো, তারপর উল্টাও</span></button><button class="btn p w know" data-a="flip" style="margin-top:18px">উল্টাও</button>`}</main>`;
+  <div class="two" style="margin-top:18px"><button class="btn know" data-a="rate" data-v="0">জানতাম না<small class="g">একটু পরে আবার আসবে</small></button><button class="btn p know" data-a="rate" data-v="1">${again ? 'এবার পেরেছি' : 'জানতাম'}<small>${again ? 'কাল আবার আসবে' : bn(days) + ' দিন পরে আসবে'}</small></button></div>`
+  : `<button class="card" data-a="flip" style="align-items:center;justify-content:center;text-align:center">${again ? '<span class="b red">আবার চেষ্টা করো</span>' : ''}<span class="word" lang="en">${esc(w.w)}</span><span class="g">মনে মনে অর্থটা বলো, তারপর উল্টাও</span></button><button class="btn p w know" data-a="flip" style="margin-top:18px">উল্টাও</button>`}</main>`;
 };
 V.quiz = () => {
   const z = S.quiz, i = z.res.length - (z.ans ? 1 : 0), q = z.q[i], w = W(q.id) || { w: q.w, m: q.ok || '', s: '', a: '' }, a = z.ans, all = q.k === 'm' ? [] : L.answers(S.words, w, q.k), rest = a ? all.filter(x => !a.ok || L.norm(x) !== L.norm(a.t)) : [];
@@ -327,10 +329,14 @@ const A = {
   newword: () => { draft.word = null; go('newword'); }, editword: d => { draft.word = null; go('newword', { id: d.v }); }, word: d => { sheet = { s: 'word', id: d.v }; drawSheet(); }, more: () => { more += 50; $('#list').innerHTML = wordList(); },
   many: d => { S.many = +d.v; save(); render(); }, scoretab: d => { scoreTab = d.v; render(); }, colour: () => { pickc = null; go('colour'); }, pickc: d => { pickc = +d.v; render(); },
   savec: () => { if (pickc !== null && pickc !== P(S.me).c) { S.people = S.people.map(p => isMe(p.id) ? { ...p, c: pickc, color: pickc } : p); send(DB.colour(pickc)); goBack(); toast('রং বদলেছে'); } else goBack(); },
-  flash: () => { const l = L.due(S.words, S.cards, today()); deck = { ids: l.slice(0, S.many || l.length).map(w => w.id), i: 0, known: 0 }; stack[stack.length - 1].s === 'flash' ? render(1) : go('flash'); },
-  flashbad: () => { deck = { ids: [...new Set(quizOf(S.me).q.filter(x => x.endsWith(':0')).map(x => x.split(':')[0]))], i: 0, known: 0 }; go('flash'); },
+  flash: () => { const l = L.due(S.words, S.cards, today()); deck = round(l.slice(0, S.many || l.length).map(w => w.id)); stack[stack.length - 1].s === 'flash' ? render(1) : go('flash'); },
+  flashbad: () => { deck = round(new Set(quizOf(S.me).q.filter(x => x.endsWith(':0')).map(x => x.split(':')[0]))); go('flash'); },
   flip: () => { deck.open = true; render(1); },
-  rate: d => { const id = deck.ids.filter(W)[deck.i], k = d.v === '1', c = L.next(S.cards[id], k, today()); S.cards = { ...S.cards, [id]: c }; send(DB.cards({ [id]: c })); deck.i++; deck.open = false; if (k) deck.known++; render(1); },
+  rate: d => { // the first answer decides the next day; later tries in the same round are only practice
+    const id = deck.q.shift(), k = d.v === '1'; deck.open = false; if (!k) deck.q.push(id);
+    if (!deck.missed[id]) { const c = L.next(S.cards[id], k, today()); S.cards = { ...S.cards, [id]: c }; send(DB.cards({ [id]: c })); if (k) deck.known++; else deck.missed[id] = true; }
+    render(1);
+  },
   quiz: () => { if (quizOf(S.me)) return toast('আজকেরটা দেওয়া হয়ে গেছে'); if (!running()) { S.quiz = { d: today(), me: S.me, q: L.quiz(S.words, S.quizzes, today()).map(q => ({ ...q, w: W(q.id).w })), res: [] }; save(); } if (S.quiz.res.length === S.quiz.q.length && !S.quiz.ans) return A.nextq(); go('quiz'); },
   choose: d => answer(S.quiz.q[S.quiz.res.length].o[+d.v]), skip: () => answer(''),
   nextq: () => {

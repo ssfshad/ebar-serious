@@ -37,7 +37,7 @@ Everyone adds the new words they learn, with an English meaning, synonyms, anton
 | Shared words | Flashcards | Daily challenge | Scoreboard |
 |:---:|:---:|:---:|:---:|
 | <img src="docs/screen-words.png" alt="Total words, and how many each person added in the last 14 days" width="200"> | <img src="docs/screen-card.png" alt="Back of a flashcard with meaning, synonym and antonym" width="200"> | <img src="docs/screen-quiz.png" alt="Question with four meanings to choose from" width="200"> | <img src="docs/screen-score.png" alt="Marks for this week, day by day" width="200"> |
-| One block for each word, in the colour of the person who added it | Words you know wait longer each time. The others come back tomorrow | 10 questions, the same for everyone, one try a day | Today, this week and all time |
+| One block for each word, in the colour of the person who added it | Words you know wait longer each time. Missed ones come again in the same round, and tomorrow | 10 questions, the same for everyone, one try a day | Today, this week and all time |
 
 The challenge picks from words saved before that day. Any word can come, but words somebody got wrong come back most. You choose a meaning, or type a synonym or antonym. Any saved one counts as correct.
 
