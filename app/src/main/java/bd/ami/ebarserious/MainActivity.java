@@ -105,6 +105,9 @@ public class MainActivity extends Activity {
                 if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(PERM) != 0) requestPermissions(new String[]{PERM}, 1);
             } });
         }
+        @JavascriptInterface public boolean update(int code) { return Update.start(MainActivity.this, code); }
+        @JavascriptInterface public String progress() { return Update.progress(MainActivity.this); }
+        @JavascriptInterface public boolean install() { return Update.install(MainActivity.this); }
         @JavascriptInterface public String status() { return Phone.status(MainActivity.this); }
         @JavascriptInterface public void battery() {
             ui.post(new Runnable() { public void run() { Phone.battery(MainActivity.this); } });

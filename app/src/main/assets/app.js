@@ -50,17 +50,22 @@ const frac = (p, t) => Math.max(12, Math.min(92, Math.round(L.minsOn(S, p, t.id)
 const now = p => { const g = S.tasks.filter(t => L.isGoing(S, p, t.id)); const last = t => Math.max(0, ...S.logs.filter(l => l.p === p && l.task === t.id).map(l => l.at), ...S.starts.filter(s => s.p === p && s.task === t.id).map(s => s.at)); return g.sort((a, b) => last(b) - last(a))[0]; };
 const lastLog = p => [...L.logsOf(S, p)].sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at)[0];
 
-let fresh = '', asked = 0; // name of a newer version, if there is one
-async function news() {
-  if (!N || !APP_URL || Date.now() - asked < 36e5) return; asked = Date.now();
-  try { const v = await (await fetch(APP_URL + '/version.json', { cache: 'no-store' })).json(), s = JSON.parse(N.status()); if (Number.isInteger(v.code) && v.code > s.code) { fresh = String(v.name).slice(0, 10); refresh(); } } catch { }
+let fresh = '', freshCode = 0, asked = 0; // a newer version of the phone app, if there is one
+async function news(now) {
+  if (!N || !APP_URL || (!now && Date.now() - asked < 36e5)) return; asked = Date.now();
+  try { const v = await (await fetch(APP_URL + '/version.json', { cache: 'no-store' })).json(), s = JSON.parse(N.status()); if (Number.isInteger(v.code) && v.code > s.code) { fresh = String(v.name).slice(0, 10); freshCode = v.code; refresh(); } } catch { }
+}
+let watching = 0;
+function watch() { // follows the download while its sheet is open, then opens Android's install screen
+  clearTimeout(watching); if (sheet?.s !== 'update') return; const p = JSON.parse(N.progress()); drawSheet();
+  if (p.state === 'run') watching = setTimeout(watch, 500); else if (p.state === 'done' && sheet.go) { sheet.go = false; N.install(); }
 }
 const V = {};
 V.board = () => {
   const m = S.goal, td = today(), show = S.tasks.slice(-15), g = L.gap(S, S.me);
   const goal = m.end ? (m.end >= td ? `${dm(m.end)}, আর ${bn(L.diff(td, m.end))} দিন` : `${dm(m.end)} পার হয়ে গেছে`) : 'শেষ সীমা ঠিক হয়নি';
   return `<header><button class="f1 tap" data-a="goal"><span style="display:block;font-size:26px;line-height:1.25;font-weight:700">${esc(m.name || 'লক্ষ্য ঠিক করো')}</span><span class="g">${goal}</span></button>${drive()}<button class="btn i" data-a="go" data-v="settings" aria-label="সেটিংস">${I(BELL)}</button></header>
-  <main>${fresh ? `<a class="btn p w" href="${APP_URL}/get" target="_blank" rel="noopener" style="margin-bottom:12px">নতুন ভার্সন ${bn(esc(fresh))} নামাও</a>` : ''}<p class="g" style="font-size:14px">${S.tasks.length > 15 ? `মোট ${bn(S.tasks.length)}টি টাস্কের শেষ ১৫টি নিচে।` : `মোট ${bn(S.tasks.length)}টি টাস্ক।`} ব্লক যত চওড়া, টাস্ক তত বড়। আধা ভরা মানে চলছে।</p>
+  <main>${fresh ? `<button class="btn p w" data-a="update" style="margin-bottom:12px">নতুন ভার্সন ${bn(esc(fresh))} এসেছে, নামাও</button>` : ''}<p class="g" style="font-size:14px">${S.tasks.length > 15 ? `মোট ${bn(S.tasks.length)}টি টাস্কের শেষ ১৫টি নিচে।` : `মোট ${bn(S.tasks.length)}টি টাস্ক।`} ব্লক যত চওড়া, টাস্ক তত বড়। আধা ভরা মানে চলছে।</p>
   ${S.tasks.length ? '' : `<button class="btn p w" data-a="newtask" style="margin-top:14px">প্রথম টাস্ক যোগ করো</button>`}
   ${L.rank(S).map(p => {
     const c = col(p.id), n = now(p.id), l = lastLog(p.id), lt = L.late(S, p.id, td), x = L.xp(S, p.id), wk = L.weekMin(S, p.id, td), me = isMe(p.id), tk = n || (l && l.task && T(l.task));
@@ -257,6 +262,13 @@ function answer(t, ok) { // locks the answer at once, so leaving and coming back
 }
 
 const SH = {};
+SH.update = () => {
+  const x = `<button class="btn i" data-a="close" aria-label="বন্ধ করো">${I('M6 6l12 12M18 6L6 18', 20, 2)}</button>`, top = t => `<div class="row sp"><h1 style="font-size:24px">${t}</h1>${x}</div>`; if (!fresh) return top('তোমার অ্যাপ সবচেয়ে নতুন');
+  const p = JSON.parse(N.progress()), st = p.code === freshCode ? p.state : 'none';
+  return top(`নতুন ভার্সন ${bn(esc(fresh))}`) + `<p class="g" style="margin:4px 0 16px">আগেরটার ওপরেই বসবে। লগইন, শব্দ, XP কিছুই মুছবে না।</p>` + (st === 'run' ? `<div class="fill" style="height:34px" role="progressbar" aria-valuenow="${p.part}"><i style="width:${p.part}%;background:${col(S.me)}"></i></div><p class="b" style="margin-top:8px">নামছে, ${bn(p.part)}%</p>`
+    : st === 'done' ? `<button class="btn p w" data-a="install">ইনস্টল করো</button><p class="g s" style="margin-top:10px">প্রথমবার ফোন অনুমতি চাইতে পারে। "Allow from this source" চালু করে ফিরে এসো, তারপর Install চাপো।</p>`
+    : `${st === 'fail' ? '<p class="red b" style="margin-bottom:10px">নামানো যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করো।</p>' : ''}<button class="btn p w" data-a="download">${st === 'fail' ? 'আবার নামাও' : 'নামাও'}</button>`) + `<a class="link" href="${APP_URL}/get" target="_blank" rel="noopener" style="display:block;margin-top:12px;padding:10px 0">ব্রাউজার দিয়ে নামাও</a>`;
+};
 SH.word = ({ id }) => { const w = W(id); return w ? `<div class="row sp" style="align-items:flex-start"><div lang="en" class="f1"><h1 style="font-size:28px;line-height:1.25;font-weight:700;overflow-wrap:anywhere">${esc(w.w)}</h1><p style="font-size:21px;line-height:1.35;font-weight:600">${esc(w.m)}</p></div><button class="btn i" data-a="close" aria-label="বন্ধ করো">${I('M6 6l12 12M18 6L6 18', 20, 2)}</button></div><div style="display:flex;flex-direction:column;gap:14px;margin-top:14px">${facts(w)}</div><div class="row g" style="gap:8px;margin-top:16px">${sq(w.p)}${isMe(w.p) ? 'তুমি' : esc(P(w.p).name)}, ${day(L.wday(w))}</div>${isMe(w.p) ? `<div class="row" style="gap:20px"><button class="link" data-a="editword" data-v="${id}">বদলাও</button><button class="link" data-a="ask" data-k="word" data-v="${id}">মুছো</button></div>` : ''}` : ''; };
 SH.panel = ({ id, p }) => {
   const t = T(id); if (!t) return ''; const me = isMe(p), d = L.doneLog(S, p, id), mins = L.minsOn(S, p, id), ls = S.logs.filter(l => l.p === p && l.task === id), keys = ls.filter(l => l.key), going = L.isGoing(S, p, id), mine = L.isDone(S, S.me, id), first = [...ls.map(l => l.date), ...S.starts.filter(s => s.p === p && s.task === id).map(s => L.ds(new Date(s.at)))].sort()[0];
@@ -326,6 +338,7 @@ function live() { // live XP lines on the two forms
 const err = (id, m) => { $('#' + id + '-e').textContent = m; $('#' + id).focus(); return false; };
 
 const A = {
+  update: () => { sheet = { s: 'update' }; watch(); drawSheet(); }, download: () => { if (!N.update(freshCode)) return toast('নামানো যায়নি, নিচের লিংকটা চাপো'); sheet.go = true; watch(); }, install: () => { if (!N.install()) toast('খোলা যায়নি, নিচের লিংকটা চাপো'); },
   newword: () => { draft.word = null; go('newword'); }, editword: d => { draft.word = null; go('newword', { id: d.v }); }, word: d => { sheet = { s: 'word', id: d.v }; drawSheet(); }, more: () => { more += 50; $('#list').innerHTML = wordList(); },
   many: d => { S.many = +d.v; save(); render(); }, scoretab: d => { scoreTab = d.v; render(); }, colour: () => { pickc = null; go('colour'); }, pickc: d => { pickc = +d.v; render(); },
   savec: () => { if (pickc !== null && pickc !== P(S.me).c) { S.people = S.people.map(p => isMe(p.id) ? { ...p, c: pickc, color: pickc } : p); send(DB.colour(pickc)); goBack(); toast('রং বদলেছে'); } else goBack(); },
@@ -443,12 +456,13 @@ function paint() {
 const isMeP = p => p.id === S.me, text = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
 const RULE = { words: w => ({ ...w, w: text(w.w, 40), m: text(w.m, 160), s: text(w.s, 200), a: text(w.a, 200), e: text(w.e, 300), at: +w.at || 0 }), quizzes: q => ({ ...q, right: +q.right || 0, n: +q.n || 10, q: Array.isArray(q.q) ? q.q.map(String) : [] }), tasks: t => ({ ...t, link: url(t.link) || '', h: +t.h || 1, due: /^\d{4}-\d\d-\d\d$/.test(t.due) ? t.due : null }) }; // never trust a link from outside
 let sent = ''; function device(now) { // tells the sender program where this phone is
-  if (!N || !S.in) return; const t = JSON.parse(N.status()).token, k = S.me + t + JSON.stringify(S.prefs); if (!t) return now === 9 ? 0 : setTimeout(device, 5000, (now || 0) + 1);
-  if (k !== sent) { sent = k; DB.device(t, S.prefs).catch(e => { sent = ''; console.warn(e); }); }
+  if (!N || !S.in) return; const { token: t, code } = JSON.parse(N.status()), p = { ...S.prefs, code: code || 0 }, k = S.me + t + JSON.stringify(p); if (!t) return now === 9 ? 0 : setTimeout(device, 5000, (now || 0) + 1);
+  if (k !== sent) { sent = k; DB.device(t, p).catch(e => { sent = ''; console.warn(e); }); }
 }
-window.onPush = (title, body, d) => { const c = S.in && stack[stack.length - 1].s; if (!(c === 'chat' && d.go === 'chat' && d.room === room)) toast(title + ': ' + body); };
+window.onPush = (title, body, d) => { if (d.go === 'update') news(true); const c = S.in && stack[stack.length - 1].s; if (!(c === 'chat' && d.go === 'chat' && d.room === room)) toast(title + ': ' + body); };
 window.launched = () => { // opened from a notification or a reset link
   if (!N) return; let d; try { d = JSON.parse(N.launch()); } catch { return; }
+  if (d.go === 'update' && S.in) { tab('board'); return news(true).then(A.update); }
   if (d.reset && !S.in) { resetting = d.reset; render(1); } else if (d.reset) toast('আগে লগ আউট করো, তারপর লিংকে চাপো');
   if (S.in && d.go && NAV.some(n => n[0] === d.go)) { if (d.go === 'chat' && d.room) room = d.room; tab(d.go); }
 };
@@ -462,7 +476,7 @@ DB.start(p => {
   const was = S.in; for (const k in RULE) if (p[k]) p[k] = p[k].map(RULE[k]);
   Object.assign(S, p); if (p.people) paint(); if ('in' in p) { if (!p.in) { stack = [{ s: 'board' }]; sheet = null; } render(1); if (!was || !p.in) launched(); device(); } else refresh();
 });
-const back = () => { if (document.hidden) return; news(); if (sheet?.s === 'setup') drawSheet(); };
+const back = () => { if (document.hidden) return; news(); if (sheet?.s === 'setup') drawSheet(); if (sheet?.s === 'update') watch(); };
 addEventListener('focus', back); setTimeout(news, 3000);
 document.addEventListener('visibilitychange', () => { back(); if (!document.hidden && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && !sheet) render(); });
 render();

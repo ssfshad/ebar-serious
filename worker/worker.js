@@ -80,6 +80,16 @@ async function notesFor(env, me, q) {
   return others.map(to => ({ to, kind: d.done ? 'done' : 'log', title: d.done ? `${name(me)} টাস্ক শেষ করেছে` : `${name(me)} পড়েছে`, body: `${task ? task.name : 'অতিরিক্ত অনুশীলন'}, ${dur(d.min)}${d.done || lv ? '।' : ''}${lv}`, data: { go: 'board' } }));
 }
 
+// A newer app on the website? Tells every phone that still has an older one, once for each version.
+const SITE = 'https://ebar.xdimension.pro.bd';
+async function release(env) {
+  const r = await fetch(SITE + '/version.json', { headers: { 'Cache-Control': 'no-cache' } }); if (!r.ok) return; const v = await r.json(); if (!Number.isInteger(v.code)) return;
+  const told = await get(env, 'config/version'); if (told && told.code >= v.code) return;
+  const w = await call(env, API + DB + '/config/version', { method: 'PATCH', body: JSON.stringify({ fields: { code: { integerValue: String(v.code) } } }) }); if (!w.ok) throw new Error('save ' + w.status);
+  const old = (await all(env, 'devices')).filter(d => !(d.prefs?.code >= v.code)), name = bn(String(v.name).slice(0, 10));
+  await deliver(env, old.map(d => ({ to: d.m, phone: d.id, kind: 'update', title: `নতুন ভার্সন ${name} এসেছে`, body: `চাপ দিয়ে নামাও। না এলে: ${SITE.slice(8)}/get`, data: { go: 'update' } })), old);
+}
+
 const RESET = `<!doctype html><html lang="bn"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Ebar Serious!</title><style>body{margin:0;padding:56px 20px;font:18px/1.5 sans-serif;color:#1b1d20;background:#fff;max-width:480px}h1{font-size:32px;margin:0}a{display:block;margin:24px 0;padding:14px;border-radius:8px;background:#1b1d20;color:#fff;text-align:center;text-decoration:none;font-weight:600}code{word-break:break-all;font-size:15px}</style><h1>Ebar Serious!</h1><p>নতুন পাসওয়ার্ড দিতে অ্যাপটা খোলো।</p><a id="a">অ্যাপে খোলো</a><p>ফোনে অ্যাপ না থাকলে <a id="w" style="display:inline;margin:0;padding:0;background:none;color:inherit;text-decoration:underline">ব্রাউজারে খোলো</a>।</p><p>না খুললে অ্যাপে "পাসওয়ার্ড ভুলে গেছ?" চেপে এই কোডটা দাও:</p><code id="c"></code><script>const c=location.hash.slice(1);if(/^[0-9a-f]{32}\\.[a-z0-9]{28}$/.test(c)){document.getElementById('a').href='intent://r/'+c+'#Intent;scheme=ebar;package=bd.ami.ebarserious;end';document.getElementById('w').href='https://ebar.xdimension.pro.bd/#'+c;document.getElementById('c').textContent=c}else document.body.textContent='লিংকটা ঠিক নেই।'</script></html>`;
 
 const APPS = ['https://appassets.androidplatform.net', 'https://ebar.xdimension.pro.bd', 'https://ebar-serious.pages.dev', 'https://ebar-serious-app.shad-dev26.workers.dev']; // the phone app, the browser version and its older addresses
@@ -97,7 +107,8 @@ export default {
       return Response.json({ sent }, { headers: cors });
     } catch (e) { console.log(e.message); return new Response('error', { status: 500, headers: cors }); }
   },
-  async scheduled(event, env) { // every hour: whose chosen reminder time is it? (Bangladesh time)
+  async scheduled(event, env) { // every hour: is there a new version, and whose chosen reminder time is it? (Bangladesh time)
+    await release(env).catch(e => console.log('release', e.message));
     const now = event.scheduledTime + 6 * 36e5, hour = new Date(now).getUTCHours(), phones = await all(env, 'devices');
     const due = phones.filter(d => (d.prefs?.at ?? 19) === hour && d.prefs?.due !== 2 && (d.prefs?.days ?? [1]).length); if (!due.length) return;
     const people = await all(env, 'members'), notes = [];
