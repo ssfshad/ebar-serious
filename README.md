@@ -8,6 +8,24 @@
 
 The app is in Bangla. It runs on Android and in any browser, and it stays within the free plans of Firebase and Cloudflare.
 
+## What's new
+
+**v1.2**
+- Add many words at once from [one shared Google Sheet](#add-many-words-from-one-google-sheet).
+- Each word can have a level from 1 to 3, and flashcards can show one level only.
+- The board says which friends added words since your last visit.
+- Words can have more than one example.
+
+**v1.1**
+- [Vocabulary](#vocabulary): shared words, flashcards, a daily challenge and a scoreboard.
+- Everyone picks their own colour.
+- New versions arrive as a notification, and install from inside the app.
+
+**v1.0**
+- The first version: shared tasks, hours, XP, notices, chat and pokes, on Android and in the browser.
+
+All versions are in [Releases](https://github.com/ssfshad/ebar-serious/releases).
+
 ## Reading the board
 
 Each person gets one row, and each block is a task.
@@ -28,6 +46,7 @@ The names and messages in these pictures are made up.
 - **Notifications you choose.** Each kind can make a sound, stay silent or be off. Everyone picks their own time for deadline reminders.
 - **Your own colour.** Ten to choose from, and each person's is different.
 - **Simple accounts.** A name and a password. New members also need the group code, once.
+- **Updates inside the app.** When a new version is out, the phone gets a notification. The app downloads it, and Android asks before installing. This works from v1.1 on, so v1.0 needs one update by hand.
 - **Forgot your password?** A friend sends you a reset link that works once, for one hour. The group sees a notice when a password is changed this way.
 
 ## Vocabulary
@@ -44,6 +63,8 @@ The challenge picks from words saved before that day. Any word can come, but wor
 ### Add many words from one Google Sheet
 
 The group can keep its words in a shared Google Sheet. When the app opens, it says how many new words are waiting there. Someone looks at the list and presses one button, and everyone has them.
+
+<p align="center"><img src="docs/screen-sheet.png" alt="Words waiting in the sheet, each with its level and the person it belongs to, under one button that adds them all" width="240"></p>
 
 - **Columns:** Word, Meaning, Synonym, Antonym, Example 1, Example 2, Level and Name. Only the first two are needed.
 - **Name** decides who the word is counted for. If it is empty, that is the person who syncs.
@@ -74,9 +95,9 @@ Every 100 XP is a new level.
 |---|---|
 | `app/` | Android app. The screens are plain HTML, CSS and JavaScript in `app/src/main/assets/`, and `logic.js` holds the progress, XP and vocabulary rules |
 | `web/` | The Firebase code, and extra files for the browser version |
-| `worker/` | Notification sender and hourly deadline check |
+| `worker/` | Sends notifications, reads the Google Sheet, and checks every hour for deadlines and new versions |
 | `firestore.rules` | Who can read and write what |
-| `tests/` | XP and vocabulary rules, screens, access rules, the worker, and two users sharing data |
+| `tests/` | XP, vocabulary and sheet rules, screens, access rules, the worker, and two users sharing data |
 
 Every push to `main` runs all the tests. If they pass, it builds the signed APK and adds it to [Releases](https://github.com/ssfshad/ebar-serious/releases/latest).
 

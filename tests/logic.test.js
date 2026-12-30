@@ -58,3 +58,7 @@ const q=L.gap(d,'me');console.log('gap',q.p.name,q.tasks.length,q.h);console.log
   a.equal(go('w,m,,,,,,রাফি', { ...st, people: [{ id: 'a', name: 'রাফা' }, { id: 'b', name: 'রাফি' }] }).add[0].p, 'b', 'names that differ in one vowel sign');
   console.log('sheet OK');
 }
+{ // every version is described in the README before it can be released
+  const fs = require('fs'), path = require('path'), at = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), v = at('app/build.gradle').match(/versionName '([^']+)'/)[1];
+  a.ok(at('README.md').includes(`\n**v${v}**\n`), `README.md: add v${v} under "What's new"`); console.log('README OK');
+}
