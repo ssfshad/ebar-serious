@@ -43,3 +43,17 @@ const q=L.gap(d,'me');console.log('gap',q.p.name,q.tasks.length,q.h);console.log
   const s2 = { ...S(), words: W, quizzes: [{ p: 'b', date: day0, n: 10, right: 7, q: [] }] }; a.equal(L.xp(s2, 'b'), 7); a.deepEqual(L.scores(s2, day0).map(x => [x.p.id, x.sum, x.n]), [['b', 7, 0], ['a', 0, 5]]); a.deepEqual(L.scores({ ...s2, words: [] }, day0).map(x => x.p.id), ['b']);
   console.log('vocabulary OK, words that came back:', back, 'after days: wrong', mean(gaps[0]).toFixed(1), 'right', mean(gaps[1]).toFixed(1));
 }
+// ---- Google Sheet
+{
+  const H = 'Word,Meaning,Synonym,Antonym,Example 1,Example 2,Level,Name\n', st = { me: 'a', people: [{ id: 'a', name: 'শিহান' }, { id: 'b', name: 'Rafi' }], words: [{ id: 'x1', p: 'b', w: 'Lucid', m: 'clear', s: '', a: '', e: '', at: 1 }] }, go = (t, s = st, g) => L.sheet(H + t, s, g);
+  a.deepEqual(L.csv('\ufeffa,"b, ""c""",\r\n"two\nlines", d ,e'), [['a', 'b, "c"', ''], ['two\nlines', 'd', 'e']]);
+  const p = go('essential,completely necessary,"necessary; vital",optional,Water is essential.,"Yes, it is.",Level 1, rafi \nlucid,clear,,,,,,\n,,,,,,2,Rafi\nreduce,to make less,,,,,৩,\n,no word,,,,,,\nbenefit,,,,,,,\nancient,পুরোনো,,,,,,\nESSENTIAL,again,,,,,,\navoid,to stay away,,,,,7,\nobtain,to get,,,,,,Karim\n' + 'x'.repeat(41) + ',long,,,,,,');
+  a.deepEqual(p.add.map(({ w, m, s, a, e, l, p }) => [w, m, s, a, e, l, p]), [['essential', 'completely necessary', 'necessary, vital', 'optional', 'Water is essential.\nYes, it is.', 1, 'b'], ['reduce', 'to make less', '', '', '', 3, 'a']]);
+  a(p.add.every(w => /^s[0-9a-f]{16}$/.test(w.id) && /^[0-9a-f]{16}$/.test(w.h))); a.equal(p.same, 1); a.equal(p.rows, 10); a.deepEqual(p.bad.map(b => [b.row, b.why]), [[6, 'word'], [7, 'meaning'], [8, 'bangla'], [9, 'twice'], [10, 'level'], [11, 'name'], [12, 'long']]);
+  const one = 'essential,completely necessary,,,,,1,Rafi', w = { ...go(one).add[0], at: 5 }, s2 = { ...st, me: 'b', words: [w] };
+  a.equal(go(one, s2).same, 1); a.equal(go(one, { ...s2, words: [{ ...w, m: 'fixed in the app' }] }).same, 1, 'an edit in the app stays'); const e = go('Essential,fully necessary,,,,,,Rafi', s2).edit; a.equal(e.length, 1); a.equal(e[0][1].m, 'fully necessary'); a(!('l' in e[0][1]));
+  a.equal(go(one, { ...st, words: [] }, [{ ...w, x: true }]).gone, 1, 'deleted stays deleted'); a.equal(go('essential,new meaning,,,,,1,Rafi', { ...st, words: [] }, [{ ...w, x: true }]).add.length, 1, 'unless its row changes');
+  a.deepEqual(L.sheet('Name , MEANING, words\nRafi,clear,plain', st).add.map(x => [x.w, x.m, x.p]), [['plain', 'clear', 'b']], 'any order'); a.equal(L.sheet('foo,bar\n1,2', st).head, false); a.equal(L.sheet('', st).head, false); a.equal(go('').rows, 0);
+  a.equal(L.sheetId('https://docs.google.com/spreadsheets/d/1AbC_-defGHIjklMNOpqrsTUV/edit?gid=12#gid=12'), '1AbC_-defGHIjklMNOpqrsTUV/12'); a.equal(L.sheetId('https://docs.google.com/spreadsheets/d/1AbC_-defGHIjklMNOpqrsTUV/edit?usp=sharing'), '1AbC_-defGHIjklMNOpqrsTUV'); for (const u of ['https://docs.google.com/document/d/1AbC_-defGHIjklMNOpqrsTUV/edit', 'https://docs.google.com/spreadsheets/d/e/2PACX-1/pubhtml', 'hello', '']) a.equal(L.sheetId(u), null);
+  console.log('sheet OK');
+}

@@ -86,6 +86,43 @@ const L = (() => {
   const WAIT = [1, 3, 7, 14, 30, 60];
   const next = (c, known, today) => { const b = known ? Math.min((c ? c[0] : 0) + 1, WAIT.length - 1) : 0; return [b, add(today, WAIT[b])]; };
   const due = (W, cards, today) => W.filter(w => !cards[w.id] || cards[w.id][1] <= today).sort((a, b) => (cards[a.id]?.[1] || '9').localeCompare(cards[b.id]?.[1] || '9') || a.at - b.at);
+  // ---- The shared Google Sheet, read as CSV
+  function csv(t) {
+    const rows = [[]]; let f = '', q = false; t = String(t).replace(/^\ufeff/, '');
+    const cell = () => { rows[rows.length - 1].push(f.trim()); f = ''; };
+    for (let i = 0; i < t.length; i++) {
+      const c = t[i];
+      if (q) { if (c === '"') { if (t[i + 1] === '"') { f += c; i++; } else q = false; } else f += c; }
+      else if (c === '"') q = true; else if (c === ',') cell(); else if (c === '\n') { cell(); rows.push([]); } else if (c !== '\r') f += c;
+    }
+    cell(); return rows;
+  }
+  const hex = s => (Math.floor(hash(s) * 4294967296) >>> 0).toString(16).padStart(8, '0'), hash16 = s => hex(s) + hex(s + '#2');
+  const COLS = { w: ['word'], m: ['meaning'], s: ['synonym'], a: ['antonym'], e: ['example 1', 'example', 'sentence'], e2: ['example 2'], l: ['level'], n: ['name', 'added by'] };
+  // What a sync would do: add = new words, edit = [saved word, new version], same = already here, gone = deleted in the app, bad = rows it cannot use.
+  // Each word gets its id from its spelling, so two people who sync at once make one word. h remembers the row as it was read:
+  // a word changes only when its row changes, so an edit made inside the app is not undone by the next sync.
+  function sheet(text, S, gone = []) {
+    const rows = csv(text), top = rows[0].map(norm), at = {}, out = { add: [], edit: [], same: 0, gone: 0, bad: [], rows: 0 };
+    for (const k in COLS) { at[k] = -1; for (const n of COLS[k]) if (at[k] < 0) at[k] = top.findIndex(t => t === n || t === n + 's'); for (const n of COLS[k]) if (at[k] < 0) at[k] = top.findIndex((t, i) => t.startsWith(n) && !Object.values(at).includes(i)); }
+    if (at.w < 0 || at.m < 0) return { ...out, head: false }; out.head = true;
+    const seen = new Set();
+    rows.slice(1).forEach((r, i) => {
+      const g = k => at[k] < 0 ? '' : r[at[k]] || '', w = g('w'), bad = why => out.bad.push({ row: i + 2, w, why });
+      if (!['w', 'm', 's', 'a', 'e', 'e2'].some(g)) return; out.rows++;
+      const x = { w, m: g('m'), s: words(g('s')).join(', '), a: words(g('a')).join(', '), e: [g('e'), g('e2')].filter(Boolean).join('\n') }, lv = g('l'), l = lv ? '123'.indexOf((lv.replace(/[১২৩]/g, d => '১২৩'.indexOf(d) + 1).match(/\d+/) || [''])[0] || 'x') + 1 : 0;
+      if (!norm(w)) return bad('word'); if (!x.m) return bad('meaning'); if (/[\u0980-\u09ff]/.test(x.m)) return bad('bangla');
+      if (x.w.length > 40 || x.m.length > 160 || x.s.length > 200 || x.a.length > 200 || x.e.length > 500) return bad('long'); if (lv && !l) return bad('level');
+      const key = norm(w); if (seen.has(key)) return bad('twice'); seen.add(key);
+      const id = 's' + hash16(key), h = hash16(JSON.stringify([x, l])), have = S.words.find(y => y.id === id) || same(S.words, w); if (l) x.l = l;
+      if (have) { if (have.h && have.h !== h) out.edit.push([have, { ...x, h }]); else out.same++; return; }
+      if (gone.some(y => y.id === id && y.h === h)) return out.gone++;
+      const who = g('n') ? S.people.find(p => norm(p.name) === norm(g('n'))) : { id: S.me }; if (!who) return bad('name');
+      out.add.push({ ...x, id, h, p: who.id });
+    });
+    return out;
+  }
+  const sheetId = u => { const m = String(u).match(/docs\.google\.com\/spreadsheets\/(?:u\/\d+\/)?d\/([\w-]{20,80})/), g = String(u).match(/[#&?]gid=(\d{1,12})/); return m ? m[1] + (g ? '/' + g[1] : '') : null; };
   function scores(S, from) {
     return S.people.map(p => ({ p, q: (S.quizzes || []).filter(q => q.p === p.id && q.date >= from), n: S.words.filter(w => w.p === p.id && wday(w) >= from).length }))
       .filter(x => S.words.some(w => w.p === x.p.id) || S.quizzes.some(q => q.p === x.p.id)).map(x => ({ ...x, sum: sum(x.q.map(q => q.right)) })).sort((a, b) => b.sum - a.sum || b.n - a.n);
@@ -96,6 +133,6 @@ const L = (() => {
     people.forEach((p, i) => { if (p.color >= 0 && p.color < n) return out[p.id] = p.color; let c = i % n; if (used.has(c)) { const f = [...Array(n).keys()].find(x => !used.has(x)); if (f !== undefined) c = f; } used.add(c); out[p.id] = c; });
     return out;
   }
-  return { words, norm, same, answers, check, quiz, wday, next, due, scores, colours, ds, pd, add, diff, bn, num, sum, logsOf, doneLog, isDone, minsOn, isGoing, taskXP, extraXP, streak, xp, level, pct, weekStart, weekMin, late, rank, gap };
+  return { csv, sheet, sheetId, words, norm, same, answers, check, quiz, wday, next, due, scores, colours, ds, pd, add, diff, bn, num, sum, logsOf, doneLog, isDone, minsOn, isGoing, taskXP, extraXP, streak, xp, level, pct, weekStart, weekMin, late, rank, gap };
 })();
 if (typeof module !== 'undefined') module.exports = L;

@@ -80,6 +80,14 @@ async function notesFor(env, me, q) {
   return others.map(to => ({ to, kind: d.done ? 'done' : 'log', title: d.done ? `${name(me)} টাস্ক শেষ করেছে` : `${name(me)} পড়েছে`, body: `${task ? task.name : 'অতিরিক্ত অনুশীলন'}, ${dur(d.min)}${d.done || lv ? '।' : ''}${lv}`, data: { go: 'board' } }));
 }
 
+// The group's word sheet as CSV. The address comes from the group's own settings, never from the request.
+async function sheet(env) {
+  const g = await get(env, 'config/group'), m = String(g?.sheet || '').match(/^([\w-]{20,80})(?:\/(\d{1,12}))?$/); if (!m) return { error: 'none' };
+  const r = await fetch(`https://docs.google.com/spreadsheets/d/${m[1]}/export?format=csv${m[2] ? '&gid=' + m[2] : ''}`, { headers: { 'Cache-Control': 'no-cache' } });
+  if (r.status === 404 || r.status === 400) return { error: 'gone' }; if (!r.ok || !/text\/csv/.test(r.headers.get('Content-Type') || '')) return { error: r.status >= 500 || r.status === 429 ? 'busy' : 'private' };
+  const text = await r.text(); return text.length > 2e6 ? { error: 'big' } : { text };
+}
+
 // A newer app on the website? Tells every phone that still has an older one, once for each version.
 const SITE = 'https://ebar.xdimension.pro.bd';
 async function release(env) {
@@ -99,10 +107,11 @@ export default {
     const from = req.headers.get('Origin'), cors = { 'Access-Control-Allow-Origin': APPS.includes(from) ? from : APPS[0], Vary: 'Origin', 'Access-Control-Allow-Headers': 'Authorization, Content-Type' }, { pathname } = new URL(req.url);
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
     if (pathname === '/r') return new Response(RESET, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
-    if (pathname !== '/send' || req.method !== 'POST') return new Response('Ebar Serious!', { status: pathname === '/' ? 200 : 404 });
+    if (!['/send', '/sheet'].includes(pathname) || req.method !== 'POST') return new Response('Ebar Serious!', { status: pathname === '/' ? 200 : 404 });
     try {
       const who = await caller(req).catch(() => null); if (!who || !okId(who.m)) return new Response('login', { status: 401, headers: cors });
       const m = await get(env, 'members/' + who.m); if (!m || m.uid !== who.uid) return new Response('member', { status: 403, headers: cors });
+      if (pathname === '/sheet') { const r = await sheet(env); return new Response(r.text ?? r.error, { status: r.error ? 409 : 200, headers: { ...cors, 'Content-Type': 'text/plain; charset=utf-8' } }); }
       const sent = await deliver(env, await notesFor(env, who.m, await req.json()));
       return Response.json({ sent }, { headers: cors });
     } catch (e) { console.log(e.message); return new Response('error', { status: 500, headers: cors }); }

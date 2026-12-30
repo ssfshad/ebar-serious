@@ -9,8 +9,8 @@ android {
         applicationId 'bd.ami.ebarserious'
         minSdk 24
         targetSdk 34
-        versionCode 14
-        versionName '1.1'
+        versionCode 15
+        versionName '1.2'
     }
     // The permanent key lives only in GitHub secrets and in the owner's backup.
     def key = System.getenv('KEYSTORE_PASS')

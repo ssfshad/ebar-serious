@@ -4,10 +4,10 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0)
 const { bn, num } = L, today = () => L.ds(new Date());
 // Shared things come from DB (Firebase). Only these stay on this phone alone:
 const N = window.Native; // the Android side; missing in a normal browser
-const LOCAL = { prefs: { poke: 0, msg: 0, mention: 0, task: 0, notice: 0, due: 0, done: 1, log: 1, quiz: 1, at: 19, days: [1] }, seenNotice: 0, seenChat: {}, setup: false, quiz: null, many: 20 };
-let S = { ready: false, in: false, me: null, people: [], goal: { name: '', end: '' }, weekly: { on: false, h: 15 }, drive: '', code: '', tasks: [], logs: [], starts: [], notices: [], chats: [], words: [], quizzes: [], cards: {}, ...LOCAL };
+const LOCAL = { prefs: { poke: 0, msg: 0, mention: 0, task: 0, notice: 0, due: 0, done: 1, log: 1, quiz: 1, at: 19, days: [1] }, seenNotice: 0, seenChat: {}, setup: false, quiz: null, many: 20, lvl: 0, seenWords: 0 };
+let S = { ready: false, in: false, me: null, people: [], goal: { name: '', end: '' }, weekly: { on: false, h: 15 }, drive: '', code: '', tasks: [], logs: [], starts: [], notices: [], chats: [], words: [], gone: [], sheet: '', quizzes: [], cards: {}, ...LOCAL };
 try { const o = JSON.parse(localStorage.getItem(KEY)); Object.assign(S, o, { prefs: { ...LOCAL.prefs, ...o.prefs } }); } catch { }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ prefs: S.prefs, seenNotice: S.seenNotice, seenChat: S.seenChat, setup: S.setup, quiz: S.quiz, many: S.many })); } catch { } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ prefs: S.prefs, seenNotice: S.seenNotice, seenChat: S.seenChat, setup: S.setup, quiz: S.quiz, many: S.many, lvl: S.lvl, seenWords: S.seenWords })); } catch { } };
 // Shows a change at once and sends it. If the server refuses it, DB puts the old value back.
 const send = (promise, note) => { promise.then(() => note && push(note)).catch(e => { console.warn(e); toast(e.code === 'permission-denied' ? 'সেভ হয়নি, অনুমতি নেই' : 'সেভ হয়নি, আবার চেষ্টা করো'); }); };
 async function push(note) { // asks the sender program to notify the others
@@ -65,7 +65,7 @@ V.board = () => {
   const m = S.goal, td = today(), show = S.tasks.slice(-15), g = L.gap(S, S.me);
   const goal = m.end ? (m.end >= td ? `${dm(m.end)}, আর ${bn(L.diff(td, m.end))} দিন` : `${dm(m.end)} পার হয়ে গেছে`) : 'শেষ সীমা ঠিক হয়নি';
   return `<header><button class="f1 tap" data-a="goal"><span style="display:block;font-size:26px;line-height:1.25;font-weight:700">${esc(m.name || 'লক্ষ্য ঠিক করো')}</span><span class="g">${goal}</span></button>${drive()}<button class="btn i" data-a="go" data-v="settings" aria-label="সেটিংস">${I(BELL)}</button></header>
-  <main>${fresh ? `<button class="btn p w" data-a="update" style="margin-bottom:12px">নতুন ভার্সন ${bn(esc(fresh))} এসেছে, নামাও</button>` : ''}<p class="g" style="font-size:14px">${S.tasks.length > 15 ? `মোট ${bn(S.tasks.length)}টি টাস্কের শেষ ১৫টি নিচে।` : `মোট ${bn(S.tasks.length)}টি টাস্ক।`} ব্লক যত চওড়া, টাস্ক তত বড়। আধা ভরা মানে চলছে।</p>
+  <main>${fresh ? `<button class="btn p w" data-a="update" style="margin-bottom:12px">নতুন ভার্সন ${bn(esc(fresh))} এসেছে, নামাও</button>` : ''}${wordNews()}<p class="g" style="font-size:14px">${S.tasks.length > 15 ? `মোট ${bn(S.tasks.length)}টি টাস্কের শেষ ১৫টি নিচে।` : `মোট ${bn(S.tasks.length)}টি টাস্ক।`} ব্লক যত চওড়া, টাস্ক তত বড়। আধা ভরা মানে চলছে।</p>
   ${S.tasks.length ? '' : `<button class="btn p w" data-a="newtask" style="margin-top:14px">প্রথম টাস্ক যোগ করো</button>`}
   ${L.rank(S).map(p => {
     const c = col(p.id), n = now(p.id), l = lastLog(p.id), lt = L.late(S, p.id, td), x = L.xp(S, p.id), wk = L.weekMin(S, p.id, td), me = isMe(p.id), tk = n || (l && l.task && T(l.task));
@@ -188,9 +188,10 @@ const W = id => S.words.find(w => w.id === id), KIND = { m: 'Meaning', s: 'Synon
 const quizOf = (p, d = today()) => S.quizzes.find(q => q.p === p && q.date === d);
 const running = () => S.quiz && S.quiz.me === S.me && S.quiz.d === today() && !quizOf(S.me) ? S.quiz : null; // a challenge left half way
 let find = '', more = 30, scoreTab = 'week', deck = null, pickc = null;
+const tag = w => w.l ? `<span class="lv" lang="en">Level ${w.l}</span>` : '';
 const wordList = () => {
   const f = L.norm(find), l = S.words.filter(w => !f || L.norm(w.w).includes(f) || L.norm(w.m).includes(f)).sort((a, b) => b.at - a.at);
-  return l.slice(0, more).map(w => `<button class="item tap" data-a="word" data-v="${w.id}" style="width:100%"><span class="row b" lang="en" style="gap:8px;font-size:18px">${sq(w.p)}${esc(w.w)}</span><span class="g" lang="en" style="display:block;padding-left:20px">${esc(w.m)}</span></button>`).join('') + (l.length > more ? `<button class="btn w" data-a="more" style="margin-top:10px">আরও দেখাও</button>` : '') || `<p class="item g">${S.words.length ? 'এমন শব্দ পাওয়া যায়নি।' : 'এখনো কোনো শব্দ নেই।'}</p>`;
+  return l.slice(0, more).map(w => `<button class="item tap" data-a="word" data-v="${w.id}" style="width:100%"><span class="row b" lang="en" style="gap:8px;font-size:18px">${sq(w.p)}<span class="f1" style="overflow-wrap:anywhere">${esc(w.w)}</span>${tag(w)}</span><span class="g" lang="en" style="display:block;padding-left:20px">${esc(w.m)}</span></button>`).join('') + (l.length > more ? `<button class="btn w" data-a="more" style="margin-top:10px">আরও দেখাও</button>` : '') || `<p class="item g">${S.words.length ? 'এমন শব্দ পাওয়া যায়নি।' : 'এখনো কোনো শব্দ নেই।'}</p>`;
 };
 function dayChart() { // the last 14 days, one block for each word; solid bars when there are too many to count
   const td = today(), days = [...Array(14).keys()].map(i => L.add(td, i - 13)), by = {}; S.words.forEach(w => { const d = L.wday(w); (by[d] ||= {})[w.p] = (by[d][w.p] || 0) + 1; });
@@ -198,38 +199,75 @@ function dayChart() { // the last 14 days, one block for each word; solid bars w
   return `<div class="days" role="img" aria-label="গত ১৪ দিনে ${S.people.map(p => `${esc(p.name)} ${bn(L.sum(days.map(d => by[d]?.[p.id] || 0)))}`).join(', ')}">${days.map(d => `<div ${h < 3 ? 'style="gap:0"' : ''}>${S.people.map(p => { const n = by[d]?.[p.id] || 0; return !n ? '' : h < 3 ? `<i style="height:${n / most * 100}%;background:${col(p.id)}"></i>` : `<i style="height:${h}px;background:${col(p.id)}"></i>`.repeat(n); }).join('')}</div>`).join('')}</div><div class="row sp g" style="margin-top:6px;font-size:14px"><span>১৪ দিন আগে</span>${h < 3 ? '' : '<span>প্রতি ব্লক একটা শব্দ</span>'}<span>আজ</span></div>`;
 }
 V.words = () => {
-  const td = today(), n = S.words.length, dn = quizOf(S.me), run = running(), can = !dn && (run || L.quiz(S.words, S.quizzes, td)), due = L.due(S.words, S.cards, td), wk = L.scores(S, L.weekStart(td)), others = S.quizzes.filter(q => q.date === td && q.p !== S.me);
-  return head('শব্দ', `<button class="btn m no" data-a="newword">${I('M12 5v14M5 12h14', 18, 2.2)}নতুন শব্দ</button>`) + `<main>
+  const td = today(), n = S.words.length, dn = quizOf(S.me), run = running(), can = !dn && (run || L.quiz(S.words, S.quizzes, td)), due = dueNow(), wk = L.scores(S, L.weekStart(td)), others = S.quizzes.filter(q => q.date === td && q.p !== S.me);
+  const lv = S.words.some(w => w.l), all = L.due(S.words, S.cards, td);
+  return head('শব্দ', `<button class="btn m no" data-a="newword">${I('M12 5v14M5 12h14', 18, 2.2)}নতুন শব্দ</button>`) + `<main>${sheetNews()}
   ${n ? `<div class="row" style="align-items:flex-end"><span style="font-size:72px;line-height:1.1;font-weight:700;letter-spacing:-1px">${bn(n)}</span><span class="big" style="padding-bottom:12px">টি শব্দ জমেছে</span></div>${dayChart()}
   <div style="display:flex;flex-wrap:wrap;gap:4px 20px;margin:10px 0 18px">${S.people.filter(p => S.words.some(w => w.p === p.id)).map(p => { const l = S.words.filter(w => w.p === p.id); return `<span class="row" style="gap:8px">${sq(p.id)}${nm(p.id)} ${bn(l.length)}, আজ ${bn(l.filter(w => L.wday(w) === td).length)}</span>`; }).join('')}</div>`
-  : `<p style="font-size:18px;margin-bottom:14px">বাইরে থেকে শেখা নতুন শব্দ এখানে জমাও। সবার শব্দ মিলে এক তালিকা হবে, তারপর ফ্ল্যাশকার্ড আর চ্যালেঞ্জ।</p><button class="btn p w" data-a="newword" style="margin-bottom:18px">প্রথম শব্দ যোগ করো</button>`}
+  : `<p style="font-size:18px;margin-bottom:14px">বাইরে থেকে শেখা নতুন শব্দ এখানে জমাও। সবার শব্দ মিলে এক তালিকা হবে, তারপর ফ্ল্যাশকার্ড আর চ্যালেঞ্জ।</p><button class="btn p w" data-a="newword" style="margin-bottom:10px">প্রথম শব্দ যোগ করো</button><button class="btn w" data-a="sheet" style="margin-bottom:18px">গুগল শিট থেকে আনো</button>`}
   <section class="sec"><h2 style="font-size:22px;font-weight:700;line-height:1.3">আজকের চ্যালেঞ্জ</h2>
   ${dn ? `<p style="font-size:18px">তুমি ${bn(dn.n)}-এ <b>${bn(dn.right)}</b> পেয়েছ। কাল নতুন প্রশ্ন।</p>` : !run && !can.length ? `<p class="g">${n < 4 ? `শুরু করতে অন্তত ৪টা শব্দ লাগবে।` : 'আজকের শব্দগুলো কালকের প্রশ্নে আসবে।'}</p>` : `<p class="g" style="margin-bottom:12px">${bn((run ? run.q : can).length)}টা প্রশ্ন, সবার জন্য একই। দিনে একবার।</p><button class="btn p w" data-a="quiz">${run ? 'বাকিটা দাও' : 'শুরু করো'}</button>`}
   ${others.length ? `<p class="g" style="margin-top:8px">আজ দিয়েছে: ${others.map(q => `${esc(P(q.p).name)} ${bn(q.right)}/${bn(q.n)}`).join(', ')}</p>` : ''}</section>
-  ${n ? `<section class="sec"><div class="row sp"><div><h2 class="big">ফ্ল্যাশকার্ড</h2><div class="g">${due.length ? `আজ ${bn(due.length)}টা শব্দ ঝালাই বাকি` : 'আজকের সব ঝালাই শেষ'}</div></div>${due.length ? `<button class="btn m no" data-a="flash">দেখো</button>` : ''}</div>
+  ${n ? `<section class="sec"><div class="row sp"><div><h2 class="big">ফ্ল্যাশকার্ড</h2><div class="g">${due.length ? `আজ ${bn(due.length)}টা শব্দ ঝালাই বাকি` : S.lvl && all.length ? `Level ${S.lvl}-এর সব ঝালাই শেষ` : 'আজকের সব ঝালাই শেষ'}</div></div>${due.length ? `<button class="btn m no" data-a="flash">দেখো</button>` : ''}</div>
+  ${lv && all.length ? `<div class="g" style="margin:10px 0 6px">কোন Level?</div><div class="seg" role="group" aria-label="কোন Level">${[0, 1, 2, 3].map(l => `<button data-a="lvl" data-v="${l}" aria-pressed="${S.lvl === l}">${l ? bn(l) : 'সব'}</button>`).join('')}</div>` : ''}
   ${due.length ? `<div class="g" style="margin:10px 0 6px">একবারে কয়টা দেখবে?</div><div class="seg" role="group" aria-label="একবারে কয়টা">${[10, 20, 30, 50, 0].map(m => `<button data-a="many" data-v="${m}" aria-pressed="${S.many === m}">${m ? bn(m) : 'সব'}</button>`).join('')}</div>` : ''}</section>` : ''}
   ${wk.length ? `<button class="sec row sp tap" data-a="go" data-v="score" style="width:calc(100% + 40px)"><span><span class="big" style="display:block">স্কোরবোর্ড</span><span class="g">এই সপ্তাহে ${wk.slice(0, 3).map(x => `${nm(x.p.id)} ${bn(x.sum)}`).join(', ')}</span></span>${I(FW, 22, 2)}</button>` : ''}
-  ${n ? `<section class="sec" style="padding-bottom:0"><label for="find" class="big">সব শব্দ</label><input id="find" type="search" placeholder="শব্দ খোঁজো" value="${esc(find)}" autocomplete="off" style="margin-bottom:8px"><div id="list">${wordList()}</div></section>` : ''}</main>` + nav('words');
+  ${n ? `<section class="sec" style="padding-bottom:0"><div class="row sp" style="margin-bottom:6px"><label for="find" class="big" style="margin:0">সব শব্দ</label><button class="btn m no" data-a="sheet">${I('M4 4h16v16H4zM4 10h16M10 4v16', 18, 1.8)}গুগল শিট</button></div><input id="find" type="search" placeholder="শব্দ খোঁজো" value="${esc(find)}" autocomplete="off" style="margin-bottom:8px"><div id="list">${wordList()}</div></section>` : ''}</main>` + nav('words');
 };
 V.newword = ({ id }) => {
-  const w = W(id), d = draft.word || w || { w: '', m: '', s: '', a: '', e: '' }, k = S.words.filter(x => isMe(x.p) && L.wday(x) === today()).length, en = 'lang="en" autocapitalize="none" spellcheck="true"';
+  const w = W(id), d = draft.word || w || { w: '', m: '', s: '', a: '', e: '', l: 0 }, k = S.words.filter(x => isMe(x.p) && L.wday(x) === today()).length, en = 'lang="en" autocapitalize="none" spellcheck="true"';
   return head(w ? 'শব্দ বদলাও' : 'নতুন শব্দ', w ? '' : `<span class="g no">আজ তোমার ${bn(k)}টি</span>`, 1) + `<main><form data-f="word" data-v="${id || ''}">
   ${F('w-w', 'Word', d.w, '', en + ' maxlength="40"')}${F('w-m', 'Meaning (English)', d.m, '', en + ' maxlength="160"')}
   ${F('w-s', 'Synonym (ইচ্ছা হলে)', d.s, '', en + ' maxlength="200"', 'একাধিক হলে কমা দাও')}${F('w-a', 'Antonym (ইচ্ছা হলে)', d.a, '', en + ' maxlength="200"')}
-  <div><label for="w-e">Example sentence (ইচ্ছা হলে)</label><textarea id="w-e" maxlength="300" lang="en">${esc(d.e)}</textarea></div>
+  <div><label for="w-e">Example sentence (ইচ্ছা হলে)</label><textarea id="w-e" maxlength="500" lang="en">${esc(d.e)}</textarea></div>
+  <div><label for="w-l">Level (ইচ্ছা হলে)</label><select id="w-l">${['নেই', '1, সহজ', '2, মাঝারি', '3, কঠিন'].map((t, i) => `<option value="${i}" ${+(d.l || 0) === i ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
   ${w ? '<button class="btn p">সেভ করো</button>' : '<div class="two"><button class="btn" value="more">সেভ, আরেকটা</button><button class="btn p" value="one">সেভ করো</button></div>'}</form></main>`;
 };
-const facts = w => [['Synonym', w.s], ['Antonym', w.a], ['Example', w.e]].filter(x => x[1]).map(([k, v]) => `<div><div class="g" style="font-size:14px">${k}</div><div lang="en" style="font-size:19px;line-height:1.4;font-weight:500">${esc(v)}</div></div>`).join('');
+// ---- The shared Google Sheet: checked when the app opens, added only when someone presses the button
+const dueNow = () => L.due(S.words.filter(w => !S.lvl || w.l === S.lvl), S.cards, today());
+const plays = () => S.words.some(w => w.p === S.me) || S.quizzes.some(q => q.p === S.me) || Object.keys(S.cards).length > 0;
+let sh = { text: null, error: '', busy: false, at: 0, id: '' };
+const plan = () => sh.text === null ? null : L.sheet(sh.text, S, S.gone);
+async function readSheet(now) {
+  if (!S.in || !S.sheet || !PUSH_URL || sh.busy || (!now && sh.id === S.sheet && Date.now() - sh.at < 6e5)) return;
+  sh = { ...sh, text: sh.id === S.sheet ? sh.text : null, busy: true, id: S.sheet }; if (now) render();
+  try {
+    const r = await fetch(PUSH_URL + '/sheet', { method: 'POST', headers: { Authorization: 'Bearer ' + await DB.idToken() } }), t = await r.text();
+    sh = r.ok ? { ...sh, text: t, error: '', busy: false, at: Date.now() } : { ...sh, error: r.status === 409 ? t : 'busy', busy: false, at: Date.now() };
+  } catch { sh = { ...sh, error: 'net', busy: false }; }
+  refresh();
+}
+const sheetNews = () => { const p = plan(), n = p ? p.add.length + p.edit.length : 0; return n ? `<button class="btn p w" data-a="sheet" style="margin-bottom:14px">গুগল শিটে ${p.add.length ? `${bn(p.add.length)}টা নতুন শব্দ` : `${bn(n)}টা বদল`} আছে, দেখো</button>` : ''; };
+function wordNews() { // on the board: what friends added since I last looked, and what waits in the sheet
+  if (!plays()) return ''; const by = {}; S.words.forEach(w => { const p = w.by || w.p; if (S.seenWords && w.at > S.seenWords && p !== S.me) by[p] = (by[p] || 0) + 1; }); const l = Object.entries(by);
+  return sheetNews() + (l.length ? `<button class="btn w" data-a="tab" data-v="words" style="margin-bottom:14px">${l.map(([p, n]) => `${esc(P(p).name)} ${bn(n)}টা`).join(', ')} নতুন শব্দ যোগ করেছে</button>` : '');
+}
+const SHERR = { none: 'শিটের লিংক পাওয়া যায়নি।', private: 'শিটটা এখনো বন্ধ। Share চেপে "Anyone with the link" আর Viewer করে দাও।', gone: 'এই লিংকে কোনো শিট নেই। লিংকটা মিলিয়ে দেখো।', big: 'শিটটা বেশি বড়।', busy: 'এখন পড়া যাচ্ছে না। একটু পরে আবার দেখো।', net: 'ইন্টারনেট নেই।' };
+const WHY = { word: 'শব্দ লেখা নেই', meaning: 'অর্থ লেখা নেই', bangla: 'অর্থটা ইংরেজিতে লেখো', long: 'লেখা বেশি লম্বা', level: 'Level শুধু 1, 2 বা 3', twice: 'শিটে দুবার আছে', name: 'Name কোনো সদস্যের নামের সাথে মেলে না' };
+V.sheet = ({ change }) => {
+  const top = head('শব্দের শিট', S.sheet && !change ? `<button class="btn m no" data-a="resheet" ${sh.busy ? 'disabled' : ''}>${sh.busy ? 'দেখছি...' : 'আবার দেখো'}</button>` : '', 1);
+  if (!S.sheet || change) return top + `<main><p style="font-size:18px;margin-bottom:14px">সবাই একটা গুগল শিটে শব্দ লেখো। তারপর এখান থেকে এক চাপে সব অ্যাপে আসবে।</p><ol style="padding-left:22px;margin-bottom:18px"><li>প্রথম সারিতে এই নামগুলো থাকবে: <b class="b" lang="en">Word, Meaning, Synonym, Antonym, Example 1, Example 2, Level, Name</b></li><li style="margin-top:8px">Name ঘরে অ্যাপের নামটাই লেখো: ${S.people.map(p => `<b class="b">${esc(p.name)}</b>`).join(', ')}</li><li style="margin-top:8px">Share চেপে "Anyone with the link" আর <b class="b">Viewer</b> করো। লিংক যার কাছে থাকবে সে পড়তে পারবে, তাই শুধু শব্দ রাখো।</li></ol>
+  <form data-f="sheet">${F('s-u', 'শিটের লিংক', S.sheet ? sheetUrl() : '', 'https://docs.google.com/spreadsheets/...', 'inputmode="url"')}<button class="btn p">সেভ করো</button></form></main>`;
+  const p = plan(), n = p ? p.add.length + p.edit.length : 0, row = (w, who, was) => `<div class="item"><div class="row" style="gap:8px"><span class="f1 b" lang="en" style="font-size:18px;overflow-wrap:anywhere">${esc(w.w)}</span>${tag(w)}</div><div class="g" lang="en">${esc(w.m)}</div>${was ? '' : `<div class="row g s" style="gap:8px">${sq(who)}${nm(who)}</div>`}</div>`;
+  const body = sh.error ? `<p class="red b" style="font-size:18px">${SHERR[sh.error] || SHERR.busy}</p>` : !p ? '<p class="g">শিটটা দেখছি...</p>' : !p.head ? '<p class="red b" style="font-size:18px">প্রথম সারিতে Word আর Meaning নামের ঘর পাওয়া যায়নি।</p>' :
+    `${n ? `<button class="btn p w" data-a="dosync" style="margin-bottom:6px">${[p.add.length && `${bn(p.add.length)}টা শব্দ যোগ করো`, p.edit.length && `${bn(p.edit.length)}টা বদলাও`].filter(Boolean).join(', ')}</button>` : `<p style="font-size:20px;font-weight:600">${p.rows ? 'শিটের সব শব্দ অ্যাপে আছে।' : 'শিটে এখনো কোনো শব্দ নেই।'}</p>`}
+    <p class="g">শিটে মোট ${bn(p.rows)}টা, আগে থেকেই আছে ${bn(p.same)}টা${p.gone ? `, অ্যাপে মুছে ফেলা ${bn(p.gone)}টা` : ''}।</p>
+    ${p.bad.length ? `<h2 class="big" style="margin-top:20px">${bn(p.bad.length)}টা সারি বাদ যাচ্ছে</h2>${p.bad.slice(0, 50).map(b => `<div class="item"><b class="b">সারি ${bn(b.row)}${b.w ? `: <span lang="en">${esc(b.w)}</span>` : ''}</b><div class="red">${WHY[b.why]}</div></div>`).join('')}` : ''}
+    ${p.add.length ? `<h2 class="big" style="margin-top:20px">নতুন</h2>${p.add.slice(0, 100).map(w => row(w, w.p)).join('')}` : ''}${p.edit.length ? `<h2 class="big" style="margin-top:20px">শিটে বদলেছে</h2>${p.edit.slice(0, 100).map(([, w]) => row(w, '', 1)).join('')}` : ''}`;
+  return top + `<main>${body}<div class="row" style="gap:20px;margin-top:20px"><a class="link" href="${sheetUrl()}" target="_blank" rel="noopener" style="display:flex;align-items:center">শিট খোলো</a><button class="link" data-a="newsheet">লিংক বদলাও</button></div></main>`;
+};
+const sheetUrl = () => { const [id, g] = S.sheet.split('/'); return /^[\w-]+$/.test(id) ? `https://docs.google.com/spreadsheets/d/${id}/edit${g ? '#gid=' + (+g || 0) : ''}` : '#'; };
+const facts = w => [['Synonym', w.s], ['Antonym', w.a], ['Example', w.e]].filter(x => x[1]).map(([k, v]) => `<div><div class="g" style="font-size:14px">${k}</div><div lang="en" style="font-size:19px;line-height:1.4;font-weight:500;white-space:pre-line">${esc(v)}</div></div>`).join('');
 // A round of flashcards: q = cards still to come. A missed card goes to the back of the round until it is known.
 const round = ids => { const a = [...ids]; for (let i = a.length - 1; i > 0; i--) { const k = Math.floor(Math.random() * (i + 1)); [a[i], a[k]] = [a[k], a[i]]; } return { all: a, q: [...a], missed: {}, known: 0, open: false }; };
 V.flash = () => {
   deck.q = deck.q.filter(W); const all = deck.all.filter(W), done = all.length - new Set(deck.q).size, w = W(deck.q[0]), again = w && deck.missed[w.id], bar = `<div class="steps" style="height:10px">${all.map((_, k) => `<span style="${k < done ? 'background:' + col(S.me) : ''}"></span>`).join('')}</div>`;
-  if (!w) return head('ফ্ল্যাশকার্ড', '', 1) + `<main class="hold">${bar}<div style="padding:40px 0;text-align:center"><div style="font-size:64px;line-height:1.1;font-weight:700">${bn(deck.known)}/${bn(all.length)}</div><p class="big">টা শব্দ প্রথমবারেই জানতে</p><p class="g" style="margin-top:6px">${deck.known < all.length ? 'বাকিগুলো কাল আবার আসবে।' : 'দারুণ।'}</p></div>${L.due(S.words, S.cards, today()).length ? '<button class="btn w" data-a="flash" style="margin-bottom:10px">আরও দেখো</button>' : ''}<button class="btn p w" data-a="back">শেষ</button></main>`;
+  if (!w) return head('ফ্ল্যাশকার্ড', '', 1) + `<main class="hold">${bar}<div style="padding:40px 0;text-align:center"><div style="font-size:64px;line-height:1.1;font-weight:700">${bn(deck.known)}/${bn(all.length)}</div><p class="big">টা শব্দ প্রথমবারেই জানতে</p><p class="g" style="margin-top:6px">${deck.known < all.length ? 'বাকিগুলো কাল আবার আসবে।' : 'দারুণ।'}</p></div>${dueNow().length ? '<button class="btn w" data-a="flash" style="margin-bottom:10px">আরও দেখো</button>' : ''}<button class="btn p w" data-a="back">শেষ</button></main>`;
   const days = L.diff(today(), L.next(S.cards[w.id], true, today())[1]);
   return head('ফ্ল্যাশকার্ড', `<span class="big no">${bn(done + 1)} / ${bn(all.length)}</span>`, 1) + `<main class="hold" style="display:flex;flex-direction:column">${bar}
   ${deck.open ? `<div class="card"><div lang="en"><div style="font-size:26px;line-height:1.25;font-weight:700">${esc(w.w)}</div><div style="margin-top:6px;font-size:30px;line-height:1.25;font-weight:600">${esc(w.m)}</div></div>${facts(w)}<div class="row g" style="margin-top:auto;gap:8px">${sq(w.p)}${isMe(w.p) ? 'তুমি যোগ করেছ' : esc(P(w.p).name) + ' যোগ করেছে'}</div></div>
   <div class="two" style="margin-top:18px"><button class="btn know" data-a="rate" data-v="0">জানতাম না<small class="g">একটু পরে আবার আসবে</small></button><button class="btn p know" data-a="rate" data-v="1">${again ? 'এবার পেরেছি' : 'জানতাম'}<small>${again ? 'কাল আবার আসবে' : bn(days) + ' দিন পরে আসবে'}</small></button></div>`
-  : `<button class="card" data-a="flip" style="align-items:center;justify-content:center;text-align:center">${again ? '<span class="b red">আবার চেষ্টা করো</span>' : ''}<span class="word" lang="en">${esc(w.w)}</span><span class="g">মনে মনে অর্থটা বলো, তারপর উল্টাও</span></button><button class="btn p w know" data-a="flip" style="margin-top:18px">উল্টাও</button>`}</main>`;
+  : `<button class="card" data-a="flip" style="align-items:center;justify-content:center;text-align:center">${again ? '<span class="b red">আবার চেষ্টা করো</span>' : tag(w)}<span class="word" lang="en">${esc(w.w)}</span><span class="g">মনে মনে অর্থটা বলো, তারপর উল্টাও</span></button><button class="btn p w know" data-a="flip" style="margin-top:18px">উল্টাও</button>`}</main>`;
 };
 V.quiz = () => {
   const z = S.quiz, i = z.res.length - (z.ans ? 1 : 0), q = z.q[i], w = W(q.id) || { w: q.w, m: q.ok || '', s: '', a: '' }, a = z.ans, all = q.k === 'm' ? [] : L.answers(S.words, w, q.k), rest = a ? all.filter(x => !a.ok || L.norm(x) !== L.norm(a.t)) : [];
@@ -269,7 +307,7 @@ SH.update = () => {
     : st === 'done' ? `<button class="btn p w" data-a="install">ইনস্টল করো</button><p class="g s" style="margin-top:10px">প্রথমবার ফোন অনুমতি চাইতে পারে। "Allow from this source" চালু করে ফিরে এসো, তারপর Install চাপো।</p>`
     : `${st === 'fail' ? '<p class="red b" style="margin-bottom:10px">নামানো যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করো।</p>' : ''}<button class="btn p w" data-a="download">${st === 'fail' ? 'আবার নামাও' : 'নামাও'}</button>`) + `<a class="link" href="${APP_URL}/get" target="_blank" rel="noopener" style="display:block;margin-top:12px;padding:10px 0">ব্রাউজার দিয়ে নামাও</a>`;
 };
-SH.word = ({ id }) => { const w = W(id); return w ? `<div class="row sp" style="align-items:flex-start"><div lang="en" class="f1"><h1 style="font-size:28px;line-height:1.25;font-weight:700;overflow-wrap:anywhere">${esc(w.w)}</h1><p style="font-size:21px;line-height:1.35;font-weight:600">${esc(w.m)}</p></div><button class="btn i" data-a="close" aria-label="বন্ধ করো">${I('M6 6l12 12M18 6L6 18', 20, 2)}</button></div><div style="display:flex;flex-direction:column;gap:14px;margin-top:14px">${facts(w)}</div><div class="row g" style="gap:8px;margin-top:16px">${sq(w.p)}${isMe(w.p) ? 'তুমি' : esc(P(w.p).name)}, ${day(L.wday(w))}</div>${isMe(w.p) ? `<div class="row" style="gap:20px"><button class="link" data-a="editword" data-v="${id}">বদলাও</button><button class="link" data-a="ask" data-k="word" data-v="${id}">মুছো</button></div>` : ''}` : ''; };
+SH.word = ({ id }) => { const w = W(id); return w ? `${tag(w)}<div class="row sp" style="align-items:flex-start"><div lang="en" class="f1"><h1 style="font-size:28px;line-height:1.25;font-weight:700;overflow-wrap:anywhere">${esc(w.w)}</h1><p style="font-size:21px;line-height:1.35;font-weight:600">${esc(w.m)}</p></div><button class="btn i" data-a="close" aria-label="বন্ধ করো">${I('M6 6l12 12M18 6L6 18', 20, 2)}</button></div><div style="display:flex;flex-direction:column;gap:14px;margin-top:14px">${facts(w)}</div><div class="row g" style="gap:8px;margin-top:16px">${sq(w.p)}${isMe(w.p) ? 'তুমি' : esc(P(w.p).name)}, ${day(L.wday(w))}</div>${isMe(w.p) ? `<div class="row" style="gap:20px"><button class="link" data-a="editword" data-v="${id}">বদলাও</button><button class="link" data-a="ask" data-k="word" data-v="${id}">মুছো</button></div>` : ''}` : ''; };
 SH.panel = ({ id, p }) => {
   const t = T(id); if (!t) return ''; const me = isMe(p), d = L.doneLog(S, p, id), mins = L.minsOn(S, p, id), ls = S.logs.filter(l => l.p === p && l.task === id), keys = ls.filter(l => l.key), going = L.isGoing(S, p, id), mine = L.isDone(S, S.me, id), first = [...ls.map(l => l.date), ...S.starts.filter(s => s.p === p && s.task === id).map(s => L.ds(new Date(s.at)))].sort()[0];
   const prev = S.logs.filter(l => l.p === p && l.done && l.task !== id && (!d || l.date < d.date || (l.date === d.date && l.at < d.at))).sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at)[0];
@@ -312,6 +350,7 @@ function render(top) {
   if (top) $('#toast').textContent = '';
   if (c.s === 'notice') { S.seenNotice = Date.now(); save(); }
   if (c.s === 'chat') { S.seenChat[room] = Date.now(); save(); }
+  if (S.in && (c.s === 'words' || !S.seenWords)) { S.seenWords = Date.now(); save(); }
   document.documentElement.style.setProperty('--mine', col(S.me) + '30');
   $('#app').innerHTML = V[c.s](c);
   const m = $('#app main'); if (c.s === 'chat') m.scrollTop = m.scrollHeight; else if (key === lastKey && !top) m.scrollTop = y;
@@ -338,11 +377,17 @@ function live() { // live XP lines on the two forms
 const err = (id, m) => { $('#' + id + '-e').textContent = m; $('#' + id).focus(); return false; };
 
 const A = {
+  sheet: () => { go('sheet'); readSheet(true); }, resheet: () => readSheet(true), newsheet: () => go('sheet', { change: 1 }), lvl: d => { S.lvl = +d.v; save(); render(); },
+  dosync: () => {
+    const p = plan(), t = Date.now(), n = [...p.add.map((w, i) => ({ ...w, by: S.me, at: t + i })), ...p.edit.map(([was, w]) => { const { l, ...old } = was; return { ...old, ...w, by: S.me }; })]; if (!n.length) return;
+    S = { ...S, words: [...S.words.filter(w => !n.some(x => x.id === w.id)), ...n] }; render(1); toast([p.add.length && `${bn(p.add.length)}টা শব্দ যোগ হয়েছে`, p.edit.length && `${bn(p.edit.length)}টা বদলেছে`].filter(Boolean).join(', '));
+    Promise.allSettled(n.map(w => DB.put('words', w.id, w))).then(r => { const bad = r.filter(x => x.status === 'rejected'); if (bad.length) { console.warn(bad[0].reason); toast(`${bn(bad.length)}টা সেভ হয়নি, আবার চেষ্টা করো`); refresh(); } });
+  },
   update: () => { sheet = { s: 'update' }; watch(); drawSheet(); }, download: () => { if (!N.update(freshCode)) return toast('নামানো যায়নি, নিচের লিংকটা চাপো'); sheet.go = true; watch(); }, install: () => { if (!N.install()) toast('খোলা যায়নি, নিচের লিংকটা চাপো'); },
   newword: () => { draft.word = null; go('newword'); }, editword: d => { draft.word = null; go('newword', { id: d.v }); }, word: d => { sheet = { s: 'word', id: d.v }; drawSheet(); }, more: () => { more += 50; $('#list').innerHTML = wordList(); },
   many: d => { S.many = +d.v; save(); render(); }, scoretab: d => { scoreTab = d.v; render(); }, colour: () => { pickc = null; go('colour'); }, pickc: d => { pickc = +d.v; render(); },
   savec: () => { if (pickc !== null && pickc !== P(S.me).c) { S.people = S.people.map(p => isMe(p.id) ? { ...p, c: pickc, color: pickc } : p); send(DB.colour(pickc)); goBack(); toast('রং বদলেছে'); } else goBack(); },
-  flash: () => { const l = L.due(S.words, S.cards, today()); deck = round(l.slice(0, S.many || l.length).map(w => w.id)); stack[stack.length - 1].s === 'flash' ? render(1) : go('flash'); },
+  flash: () => { const l = dueNow(); deck = round(l.slice(0, S.many || l.length).map(w => w.id)); stack[stack.length - 1].s === 'flash' ? render(1) : go('flash'); },
   flashbad: () => { deck = round(new Set(quizOf(S.me).q.filter(x => x.endsWith(':0')).map(x => x.split(':')[0]))); go('flash'); },
   flip: () => { deck.open = true; render(1); },
   rate: d => { // the first answer decides the next day; later tries in the same round are only practice
@@ -395,7 +440,7 @@ document.addEventListener('input', e => {
   const i = e.target, v = i.type === 'checkbox' ? i.checked : i.value, er = $('#' + i.id + '-e'); if (er) er.textContent = '';
   if (i.id.startsWith('l-') && draft.log) draft.log[i.id.slice(2)] = v;
   if (i.id.startsWith('t-')) draft.task = { name: $('#t-name').value, link: $('#t-link').value, h: $('#t-h').value, due: $('#t-due').value, note: $('#t-note').value };
-  if (i.id.startsWith('w-') && i.form) draft.word = { w: $('#w-w').value, m: $('#w-m').value, s: $('#w-s').value, a: $('#w-a').value, e: $('#w-e').value };
+  if (i.id.startsWith('w-') && i.form) draft.word = { w: $('#w-w').value, m: $('#w-m').value, s: $('#w-s').value, a: $('#w-a').value, e: $('#w-e').value, l: $('#w-l').value };
   if (i.id === 'q-a') S.quiz.typed = v;
   if (i.id === 'find') { find = v; more = 30; $('#list').innerHTML = wordList(); }
   if (i.id === 'notice' || i.id === 'chat') { draft[i.id] = v; const m = v.match(/@([^\s@]*)$/), s = $('#sug'), o = m ? ['সবাই', ...S.people.filter(p => !isMe(p.id)).map(p => p.name)].filter(n => n.startsWith(m[1])) : []; s.hidden = !o.length; s.innerHTML = o.map(n => `<button type="button" data-a="mention" data-v="${esc(n)}">@${esc(n)}</button>`).join(''); }
@@ -425,11 +470,12 @@ document.addEventListener('submit', e => {
     S = withLog(n); send(DB.put('logs', n.id, n), old ? null : { t: 'log', id: n.id, lv: L.level(L.xp(S, S.me)) > L.level(b) ? L.level(L.xp(S, S.me)) : 0 }); const a = L.xp(S, S.me); draft.log = null; editing = null; logMode = 'task'; tab('board');
     if (a > b) { sheet = { s: 'gain', x: a - b, up: L.level(a) > L.level(b), lv: L.level(a), name: n.task ? T(n.task).name : 'অতিরিক্ত অনুশীলন' }; drawSheet(); } else toast('সেভ হয়েছে'); return;
   }
+  if (f === 'sheet') { const id = L.sheetId(val('s-u')); if (!id) return err('s-u', 'এটা গুগল শিটের লিংক না'); send(DB.group({ sheet: id })); S.sheet = id; sh = { text: null, error: '', busy: false, at: 0, id: '' }; stack = stack.filter(x => x.s !== 'sheet'); go('sheet'); setTimeout(() => readSheet(true), 1200); return; }
   if (f === 'word') {
-    const x = { w: val('w-w'), m: val('w-m'), s: L.words(val('w-s')).join(', '), a: L.words(val('w-a')).join(', '), e: val('w-e') }, id = e.target.dataset.v, twin = L.same(S.words, x.w, id), was = W(id);
+    const x = { w: val('w-w'), m: val('w-m'), s: L.words(val('w-s')).join(', '), a: L.words(val('w-a')).join(', '), e: val('w-e'), l: +val('w-l') || undefined }, id = e.target.dataset.v, twin = L.same(S.words, x.w, id), was = W(id);
     if (!L.norm(x.w)) return err('w-w', 'শব্দটা লেখো'); if (twin) return err('w-w', `এটা আগে থেকেই আছে, ${isMe(twin.p) ? 'তুমি' : P(twin.p).name} যোগ করেছ${isMe(twin.p) ? '' : 'ে'}`);
     if (!x.m) return err('w-m', 'অর্থটা লেখো'); if (/[\u0980-\u09ff]/.test(x.m)) return err('w-m', 'অর্থটা ইংরেজিতে লেখো');
-    const k = id || DB.newId(), n = was ? { ...was, ...x } : { ...x, p: S.me, at: Date.now() }; S = { ...S, words: [...S.words.filter(q => q.id !== k), { ...n, id: k }] }; send(DB.put('words', k, n)); draft.word = null;
+    const k = id || DB.newId(), n = was ? { ...was, ...x } : { ...x, p: S.me, at: Date.now() }; S = { ...S, words: [...S.words.filter(q => q.id !== k), { ...n, id: k }] }; if (!n.l) delete n.l; send(DB.put('words', k, n)); draft.word = null;
     if (!id && e.submitter?.value === 'more') { render(1); toast(`${x.w} সেভ হয়েছে`); return $('#w-w').focus(); }
     goBack(); return toast(id ? 'সেভ হয়েছে' : `${x.w} সেভ হয়েছে`);
   }
@@ -442,7 +488,7 @@ let queued = 0;
 function refresh() {
   if (queued) return; queued = requestAnimationFrame(() => {
     queued = 0; const a = document.activeElement, c = S.in ? stack[stack.length - 1].s : '';
-    if (S.in && /^(log|newtask|newword|quiz|flash|colour)$/.test(c) && $('#app form,#app .hold') || (sheet && sheet.s === 'goal') || (!S.in && S.ready && $('[data-f=login],[data-f=reset]') && !S.replaced)) return;
+    if (S.in && /^(log|newtask|newword|quiz|flash|colour|sheet)$/.test(c) && $('#app form,#app .hold') || (sheet && sheet.s === 'goal') || (!S.in && S.ready && $('[data-f=login],[data-f=reset]') && !S.replaced)) return;
     const keep = a && /^(notice|chat|find)$/.test(a.id) ? [a.id, a.selectionStart] : null, sug = $('#sug')?.innerHTML; render();
     if (keep) { const i = $('#' + keep[0]); if (i) { i.focus(); i.setSelectionRange(keep[1], keep[1]); if (sug) { $('#sug').innerHTML = sug; $('#sug').hidden = !/@[^\s@]*$/.test(i.value); } } }
   });
@@ -454,7 +500,7 @@ function paint() {
   if (me && me.color === undefined && !pinned) { pinned = true; DB.colour(c[me.id]).catch(e => console.warn(e)); }
 }
 const isMeP = p => p.id === S.me, text = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
-const RULE = { words: w => ({ ...w, w: text(w.w, 40), m: text(w.m, 160), s: text(w.s, 200), a: text(w.a, 200), e: text(w.e, 300), at: +w.at || 0 }), quizzes: q => ({ ...q, right: +q.right || 0, n: +q.n || 10, q: Array.isArray(q.q) ? q.q.map(String) : [] }), tasks: t => ({ ...t, link: url(t.link) || '', h: +t.h || 1, due: /^\d{4}-\d\d-\d\d$/.test(t.due) ? t.due : null }) }; // never trust a link from outside
+const RULE = { words: w => ({ ...w, w: text(w.w, 40), m: text(w.m, 160), s: text(w.s, 200), a: text(w.a, 200), e: text(w.e, 500), l: [1, 2, 3].includes(w.l) ? w.l : undefined, at: +w.at || 0 }), quizzes: q => ({ ...q, right: +q.right || 0, n: +q.n || 10, q: Array.isArray(q.q) ? q.q.map(String) : [] }), tasks: t => ({ ...t, link: url(t.link) || '', h: +t.h || 1, due: /^\d{4}-\d\d-\d\d$/.test(t.due) ? t.due : null }) }; // never trust a link from outside
 let sent = ''; function device(now) { // tells the sender program where this phone is
   if (!N || !S.in) return; const { token: t, code } = JSON.parse(N.status()), p = { ...S.prefs, code: code || 0 }, k = S.me + t + JSON.stringify(p); if (!t) return now === 9 ? 0 : setTimeout(device, 5000, (now || 0) + 1);
   if (k !== sent) { sent = k; DB.device(t, p).catch(e => { sent = ''; console.warn(e); }); }
@@ -474,9 +520,9 @@ if (!N) { // in a browser: the Back button, the Esc key and reset links
 }
 DB.start(p => {
   const was = S.in; for (const k in RULE) if (p[k]) p[k] = p[k].map(RULE[k]);
-  Object.assign(S, p); if (p.people) paint(); if ('in' in p) { if (!p.in) { stack = [{ s: 'board' }]; sheet = null; } render(1); if (!was || !p.in) launched(); device(); } else refresh();
+  Object.assign(S, p); if (p.people) paint(); if ('in' in p) { if (!p.in) { stack = [{ s: 'board' }]; sheet = null; } render(1); if (!was || !p.in) launched(); device(); } else refresh(); if (S.in && S.sheet && sh.id !== S.sheet) setTimeout(readSheet, 1500);
 });
-const back = () => { if (document.hidden) return; news(); if (sheet?.s === 'setup') drawSheet(); if (sheet?.s === 'update') watch(); };
+const back = () => { if (document.hidden) return; news(); readSheet(); if (sheet?.s === 'setup') drawSheet(); if (sheet?.s === 'update') watch(); };
 addEventListener('focus', back); setTimeout(news, 3000);
 document.addEventListener('visibilitychange', () => { back(); if (!document.hidden && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && !sheet) render(); });
 render();

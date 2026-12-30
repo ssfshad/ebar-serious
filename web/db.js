@@ -22,7 +22,7 @@ const roomOf = peer => peer === 'group' ? 'group' : [me, peer].sort().join('_');
 // Downloads only what changed since last time, so the free daily limit goes a long way.
 function sync(name, path, keep, emit) {
   const key = `ebar:${me}:${path}`; let c; try { c = JSON.parse(localStorage.getItem(key)); } catch { } c ||= { u: 0, d: {} };
-  const prev = {}, list = () => Object.values(c.d).filter(x => !x.x);
+  const prev = {}, list = () => Object.values(c.d).filter(x => !x.x), send = emit; emit = l => send(l, Object.values(c.d).filter(x => x.x));
   const store = () => { try { localStorage.setItem(key, JSON.stringify(c)); } catch { } };
   if (Object.keys(c.d).length) emit(list());
   stops.push(onSnapshot(query(collection(fs, path), where('u', '>', Timestamp.fromMillis(Math.max(0, c.u - 120000))), orderBy('u')), s => {
@@ -50,9 +50,9 @@ function listen() {
   const room = peer => { if (rooms.has(peer)) return; rooms.add(peer); sync('chat', `rooms/${roomOf(peer)}/msgs`, 300, l => { chats[peer] = l.map(x => ({ ...x, room: peer })); out({ chats: Object.values(chats).flat() }); }); };
   sync('members', 'members', 0, l => { out({ people: l.sort((a, b) => a.at - b.at).map((p, c) => ({ id: p.id, name: p.name, color: p.color, c })) }); l.forEach(p => p.id !== me && room(p.id)); });
   room('group');
-  for (const k of ['tasks', 'logs', 'starts', 'notices', 'words', 'quizzes']) sync(k, k, 0, l => out({ [k]: l.sort((a, b) => (a.at || 0) - (b.at || 0)) }));
+  for (const k of ['tasks', 'logs', 'starts', 'notices', 'words', 'quizzes']) sync(k, k, 0, (l, x) => out({ [k]: l.sort((a, b) => (a.at || 0) - (b.at || 0)), ...(k === 'words' ? { gone: x } : {}) }));
   stops.push(onSnapshot(doc(fs, 'cards', me), s => out({ cards: s.data()?.c || {} }), () => { }));
-  stops.push(onSnapshot(doc(fs, 'config/group'), s => { const g = s.data(); if (g) out({ goal: { name: g.goal, end: g.end }, weekly: { on: g.weekOn, h: g.weekH }, drive: g.drive, code: g.code }); }, () => { }));
+  stops.push(onSnapshot(doc(fs, 'config/group'), s => { const g = s.data(); if (g) out({ goal: { name: g.goal, end: g.end }, weekly: { on: g.weekOn, h: g.weekH }, drive: g.drive, sheet: g.sheet || '', code: g.code }); }, () => { }));
 }
 const stop = () => { stops.forEach(f => f()); stops = []; me = null; };
 

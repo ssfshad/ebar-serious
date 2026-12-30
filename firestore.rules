@@ -22,7 +22,7 @@ service cloud.firestore {
     match /config/group {
       allow get: if signed() && (resource == null || member());
       allow create: if signed() && d().code is string && d().code.size() == 8 && minenow();
-      allow update: if member() && d().code == resource.data.code && text(d().goal, 30) && text(d().end, 10) && text(d().drive, 500);
+      allow update: if member() && d().code == resource.data.code && text(d().goal, 30) && text(d().end, 10) && text(d().drive, 500) && (!('sheet' in d()) || text(d().sheet, 120));
     }
     match /members/{h} {
       allow read: if member();
@@ -39,8 +39,13 @@ service cloud.firestore {
     }
     match /words/{id} {
       allow read: if member();
-      allow create, update: if okId(id) && stamped() && owns('p') && member() && d().at is number
-        && text(d().w, 40) && d().w.size() > 0 && text(d().m, 160) && d().m.size() > 0 && text(d().s, 200) && text(d().a, 200) && text(d().e, 300);
+      // A word from the shared Google Sheet can be saved for whoever the sheet names, by any member. Only its owner can delete it.
+      function fromSheet() {
+        return id.matches('^s[0-9a-f]{16}$') && d().by == me() && d().h is string && d().h.size() == 16 && !('x' in d())
+          && exists(path('members', d().p)) && (resource == null || resource.data.p == d().p);
+      }
+      allow create, update: if okId(id) && stamped() && member() && (owns('p') || fromSheet()) && d().at is number && (!('l' in d()) || d().l in [1, 2, 3])
+        && text(d().w, 40) && d().w.size() > 0 && text(d().m, 160) && d().m.size() > 0 && text(d().s, 200) && text(d().a, 200) && text(d().e, 500);
     }
     match /quizzes/{id} {
       // One try a day: it can be written once and never changed.

@@ -41,6 +41,18 @@ Everyone adds the new words they learn, with an English meaning, synonyms, anton
 
 The challenge picks from words saved before that day. Any word can come, but words somebody got wrong come back most. You choose a meaning, or type a synonym or antonym. Any saved one counts as correct.
 
+### Add many words from one Google Sheet
+
+The group can keep its words in a shared Google Sheet. When the app opens, it says how many new words are waiting there. Someone looks at the list and presses one button, and everyone has them.
+
+- **Columns:** Word, Meaning, Synonym, Antonym, Example 1, Example 2, Level and Name. Only the first two are needed.
+- **Name** decides who the word is counted for. If it is empty, that is the person who syncs.
+- Rows with a problem are skipped, and the app says which row and why.
+- A changed row updates its word. A deleted row changes nothing in the app.
+- Anyone with the link can read the sheet, so it should hold only words.
+
+Each word can have a level from 1 to 3, and flashcards can show just one level.
+
 ## How XP works
 
 | You do this | You get |
